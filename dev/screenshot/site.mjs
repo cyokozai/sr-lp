@@ -150,7 +150,7 @@ const checks = {
 
   async logoRisingSun(browser, prepare) {
     const { context, page } = await open(browser, { width: 1280, scale: 2, prepare });
-    const logo = page.getByRole("banner").getByRole("link", { name: /芝山旅客鉄道/ });
+    const logo = page.getByRole("banner").getByRole("link", { name: "芝山旅客鉄道", exact: true });
     const crestRed = await countColor(page, logo.locator(".logo-crest"), SHU);
     const nameRed = await countColor(page, logo.locator(".logo-name"), SHU);
     const footer = page.getByRole("contentinfo");
@@ -196,18 +196,20 @@ const checks = {
 // 対照: わざと壊したページで、その検査が FAIL になることを確かめる。
 const controls = [
   {
-    name: "対照: 朱の丸を CSS で消すと logoRisingSun が落ちる",
+    name: "対照: 「山」の朱の丸を CSS で消すと logoRisingSun が落ちる",
     check: "logoRisingSun",
+    expect: /朱の丸が見えない/,
     prepare: (page) =>
       page.route("**/style.css", async (route) => {
         const res = await route.fetch();
-        const body = (await res.text()) + "\n.logo-yama::after { background: transparent !important; }";
+        const body = (await res.text()) + "\n.logo-yama { background: none !important; }";
         await route.fulfill({ response: res, body });
       }),
   },
   {
     name: "対照: 紋章を 404 にすると imagesLoad が落ちる",
     check: "imagesLoad",
+    expect: /読めない img: crest\.svg/,
     prepare: (page) => page.route("**/crest.svg", (route) => route.fulfill({ status: 404, body: "" })),
   },
 ];
@@ -229,7 +231,13 @@ for (const c of controls) {
     failed++;
     console.log(`FAIL ${c.name}: 壊したのに通った（検査が効いていない）`);
   } catch (e) {
-    console.log(`PASS ${c.name}（${e.message.split("\n")[0]}）`);
+    const msg = e.message.split("\n")[0];
+    if (c.expect.test(msg)) {
+      console.log(`PASS ${c.name}（${msg}）`);
+    } else {
+      failed++;
+      console.log(`FAIL ${c.name}: 狙いと違う理由で落ちた（${msg}）`);
+    }
   }
 }
 await browser.close();

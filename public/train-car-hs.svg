@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="230" viewBox="0 0 1300 230" role="img" aria-label="車両 博新線（路線色の細帯）"><title>車両 博新線（路線色の細帯）</title>
+<path d="M20,30 H1170 Q1260,30 1280,120 V190 H20 Z" fill="#f3ead3" stroke="#7d847c" stroke-width="2"/>
+<rect x="20" y="150" width="1262" height="26" fill="#1e6b34"/><rect x="20" y="141" width="1262" height="6" fill="#d96c1e"/>
+<rect x="70" y="58" width="150" height="58" rx="4" fill="#2b3a40"/><rect x="250" y="58" width="150" height="58" rx="4" fill="#2b3a40"/><rect x="760" y="58" width="150" height="58" rx="4" fill="#2b3a40"/><rect x="940" y="58" width="150" height="58" rx="4" fill="#2b3a40"/>
+<rect x="450" y="50" width="70" height="128" fill="#c9cdc4" stroke="#7d847c" stroke-width="2"/><rect x="640" y="50" width="70" height="128" fill="#c9cdc4" stroke="#7d847c" stroke-width="2"/>
+<path d="M1180,52 H1222 Q1252,60 1262,108 H1180 Z" fill="#2b3a40"/>
+<circle cx="120" cy="204" r="18" fill="#3a3f44"/><circle cx="190" cy="204" r="18" fill="#3a3f44"/><circle cx="1080" cy="204" r="18" fill="#3a3f44"/><circle cx="1150" cy="204" r="18" fill="#3a3f44"/>
+</svg>
