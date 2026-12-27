@@ -1,0 +1,8 @@
+{
+  "name": "sr-lp",
+  "private": true,
+  "description": "芝山旅客鉄道（架空）の 1 ページの LP。public/ をそのまま配信する",
+  "devDependencies": {
+    "wrangler": "^4.176.0"
+  }
+}
