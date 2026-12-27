@@ -146,7 +146,7 @@ a:hover { color: var(--ink); }
    疑似要素で描くと読み上げの名前が「芝山 旅客鉄道」に割れるので、文字の背景に描く */
 .logo-yama {
   --sun: var(--shu);
-  background: radial-gradient(circle 0.085em at 0.765em 0.405em, var(--sun) 96%, transparent) no-repeat;
+  background: radial-gradient(circle 0.085em at 0.765em 0.37em, var(--sun) 96%, transparent) no-repeat;
 }
 .logo--reverse { color: var(--white); }
 .logo--reverse .logo-yama { --sun: var(--asahi); }
@@ -276,6 +276,10 @@ a:hover { color: var(--ink); }
   letter-spacing: 0.04em;
   color: var(--green);
 }
+.hero__title span {
+  display: block;
+  white-space: nowrap;
+}
 .hero__lead {
   max-width: 34em;
   margin-top: 24px;
@@ -302,7 +306,7 @@ a:hover { color: var(--ink); }
   margin-bottom: -4px;
 }
 
-@media (min-width: 768px) {
+@media (min-width: 1024px) {
   .hero__inner { grid-template-columns: 1fr auto; align-items: end; }
   .hero__crest {
     order: 2;
@@ -481,10 +485,9 @@ a:hover { color: var(--ink); }
 }
 .station-list__kana { font-size: 0.8125rem; }
 .station-list .en {
-  font-size: 0.6875rem;
-  letter-spacing: 0.2em;
+  font-size: 0.625rem;
+  letter-spacing: 0.12em;
   color: var(--ink-sub);
-  overflow-wrap: anywhere;
 }
 
 /* 列車の種別 */
