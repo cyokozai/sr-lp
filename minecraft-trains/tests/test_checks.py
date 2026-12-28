@@ -80,6 +80,33 @@ class ValidateTest(unittest.TestCase):
         s = structure([block(0, 3, 0, 1)], [BOGEY])
         self.assertTrue(any("bogey" in e for e in validate(s, [(0, 20)])))
 
+    def test_only_pantograph_parts_may_rise_above_y6(self):
+        stone = {"Name": "minecraft:stone"}
+        bars = {"Name": "minecraft:iron_bars", "Properties": {"east": "true", "west": "true", "north": "false",
+                                                             "south": "false", "waterlogged": "false"}}
+        ok = structure([block(0, 3, 0, 1), block(0, 16, 0, 1), block(1, 5, 7, 1)], [BOGEY, bars])
+        bad = structure([block(0, 3, 0, 1), block(0, 16, 0, 1), block(1, 5, 7, 1)], [BOGEY, stone])
+        self.assertEqual(validate(ok, [(0, 35)]), [])
+        self.assertTrue(any("above y=6" in e for e in validate(bad, [(0, 35)])))
+
+    def test_block_in_the_gap_between_cars_is_rejected(self):
+        stone = {"Name": "minecraft:stone"}
+        s = structure([block(0, 3, 0, 1), block(0, 16, 0, 1), block(0, 39, 0, 1), block(0, 52, 0, 1),
+                       block(1, 35, 2, 1)], [BOGEY, stone], size=(71, 7, 5))
+        self.assertTrue(any("gap" in e for e in validate(s, [(0, 35), (36, 71)])))
+
+    def test_multistate_parts_must_match_the_state(self):
+        panel = {"Name": "copycats:copycat_byte_panel", "Properties": {
+            "facing": "west", "top_left": "true", "top_right": "false", "bottom_left": "false",
+            "bottom_right": "false", "waterlogged": "false"}}
+        part = {"material": {"Name": "minecraft:black_concrete"},
+                "consumedItem": {"id": "minecraft:black_concrete", "count": Int(1)}}
+        good = {"id": "copycats:multistate_copycat", "material_data": {"top_left": part}}
+        bad = {"id": "copycats:multistate_copycat", "material_data": {"top_left": part, "top_right": part}}
+        for nbt, ok in ((good, True), (bad, False)):
+            s = structure([block(0, 3, 0, 1), block(0, 16, 0, 1), block(1, 0, 3, 2, nbt)], [BOGEY, panel])
+            self.assertEqual(validate(s, [(0, 35)]) == [], ok)
+
 
 if __name__ == "__main__":
     unittest.main()
