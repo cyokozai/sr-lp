@@ -1,9 +1,9 @@
-// public/ 直下の *.html を幅 375・768・1280 で全体撮影し、screenshots/ へ出す。
+// public/ 直下の *.html を幅 320・375・768・1280 で全体撮影し、screenshots/ へ出す。
 import { readdirSync, mkdirSync } from "node:fs";
 import { chromium } from "playwright";
 
 const BASE_URL = process.env.BASE_URL ?? "http://caddy";
-const WIDTHS = [375, 768, 1280];
+const WIDTHS = [320, 375, 768, 1280];
 const pages = readdirSync("public").filter((f) => f.endsWith(".html"));
 mkdirSync("screenshots", { recursive: true });
 

@@ -4,18 +4,26 @@
 import { chromium } from "playwright";
 
 const BASE_URL = process.env.BASE_URL ?? "http://caddy";
-const WIDTHS = [375, 768, 1280];
+const WIDTHS = [320, 375, 768, 1280];
 const SHU = [200, 16, 46]; // 朱 #C8102E
 const ASAHI = [242, 201, 76]; // 朝日の黄 #F2C94C
 const FICTION_NOTE = "芝山旅客鉄道は架空の鉄道会社です。実在の団体・路線とは関係ありません。";
+const OPERATION_TEXT = "遠新線・博新線は、平常どおり運転しています。";
+const NAV_ITEMS = ["電車と駅のご案内", "沿線情報", "会社情報", "お問い合わせ"];
+// リンク先が無いので href を持たせず「準備中」と書く項目
+const PENDING_ITEMS = ["列車走行位置", "遅延証明書", "採用情報", "時刻表", "運賃", "路線図", "きっぷ", "ご利用案内", "個人情報保護方針", "ご利用にあたって", "サイトマップ"];
+const STATIONS = ["芝山", "芝山口", "中遠", "遠野", "博多新", "芝山東"];
+const SLIDE_COUNT = 3;
+const INTERVAL = 8000;
 
 const noop = async () => {};
 
-async function open(browser, { width = 1280, js = true, scale = 1, prepare = noop } = {}) {
+async function open(browser, { width = 1280, js = true, scale = 1, reducedMotion = "no-preference", clock = false, prepare = noop } = {}) {
   const context = await browser.newContext({
     viewport: { width, height: 900 },
     javaScriptEnabled: js,
     deviceScaleFactor: scale,
+    reducedMotion,
   });
   context.setDefaultTimeout(5000);
   const page = await context.newPage();
@@ -23,9 +31,15 @@ async function open(browser, { width = 1280, js = true, scale = 1, prepare = noo
   page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text()}`));
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));
   page.on("response", (r) => r.status() >= 400 && problems.push(`${r.status()} ${r.url()}`));
+  if (clock) await page.clock.install({ time: new Date("2026-12-28T09:00:00") });
   await prepare(page);
   const response = await page.goto(`${BASE_URL}/`, { waitUntil: "networkidle" });
   await page.evaluate(() => document.fonts.ready);
+  if (clock) {
+    // 読み込みの間は時間を流し、ここで止める。読み込みにかかった時間は 8 秒より短い
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.pauseAt(now + 1);
+  }
   return { context, page, response, problems };
 }
 
@@ -33,8 +47,8 @@ function assert(cond, message) {
   if (!cond) throw new Error(message);
 }
 
-// 要素を撮り、指定の色に近い画素の数を数える（ブラウザの canvas で PNG を読む）。
-async function countColor(page, locator, [r, g, b], tol = 40) {
+// 要素を撮り、指定の色に近い画素の数と重心（要素の幅・高さに対する割合）を返す。
+async function colorStats(page, locator, [r, g, b], tol = 40) {
   const png = (await locator.screenshot()).toString("base64");
   return page.evaluate(
     async ({ png, r, g, b, tol }) => {
@@ -47,14 +61,35 @@ async function countColor(page, locator, [r, g, b], tol = 40) {
       const ctx = c.getContext("2d");
       ctx.drawImage(img, 0, 0);
       const d = ctx.getImageData(0, 0, c.width, c.height).data;
-      let n = 0;
+      let n = 0, sx = 0, sy = 0;
       for (let i = 0; i < d.length; i += 4) {
-        if (Math.abs(d[i] - r) < tol && Math.abs(d[i + 1] - g) < tol && Math.abs(d[i + 2] - b) < tol) n++;
+        if (Math.abs(d[i] - r) < tol && Math.abs(d[i + 1] - g) < tol && Math.abs(d[i + 2] - b) < tol) {
+          n++;
+          const p = i / 4;
+          sx += p % c.width;
+          sy += Math.floor(p / c.width);
+        }
       }
-      return n;
+      return { n, x: n ? sx / n / c.width : NaN, y: n ? sy / n / c.height : NaN };
     },
     { png, r, g, b, tol },
   );
+}
+
+// カルーセルの部品
+const carousel = (page) => page.locator('[aria-roledescription="carousel"]');
+const slides = (page) => carousel(page).locator('[aria-roledescription="slide"]');
+async function currentSlide(page) {
+  const states = await slides(page).evaluateAll((ss) => ss.map((s) => s.getAttribute("aria-hidden") !== "true" && !s.inert));
+  const shown = states.flatMap((on, i) => (on ? [i + 1] : []));
+  assert(shown.length === 1, `見えているスライドが 1 枚ではない: ${shown.join(",") || "なし"}`);
+  return shown[0];
+}
+const liveValue = (page) => carousel(page).locator("[aria-live]").first().getAttribute("aria-live");
+// 押したあとはマウスとフォーカスをカルーセルの外へ出し、止める条件を外す
+async function leaveCarousel(page) {
+  await page.mouse.move(1, 1);
+  await page.evaluate(() => document.activeElement?.blur());
 }
 
 const checks = {
@@ -69,13 +104,38 @@ const checks = {
     }
   },
 
-  async noHorizontalScroll(browser, prepare) {
-    for (const width of WIDTHS) {
+  async operationBand(browser, prepare) {
+    for (const width of [375, 1280]) {
       const { context, page } = await open(browser, { width, prepare });
-      const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+      const band = page.getByRole("region", { name: "運行情報" });
+      assert((await band.count()) === 1, `幅 ${width}: 「運行情報」の領域が無い`);
+      const text = (await band.innerText()).replace(/\s+/g, "");
+      assert(text.includes(OPERATION_TEXT.replace(/\s+/g, "")), `幅 ${width}: 運行情報の文が無い`);
+      assert(await band.getByText(OPERATION_TEXT).isVisible(), `幅 ${width}: 運行情報の文が見えない`);
+      // ヘッダーの社名の行のすぐ下にあり、主ナビより上にある
+      const [logoBottom, bandTop, bandBottom, navTop] = await page.evaluate(() => {
+        const logo = document.querySelector("header h1").getBoundingClientRect();
+        const band = document.querySelector('[aria-labelledby="operation-heading"]').getBoundingClientRect();
+        const nav = document.querySelector('nav[aria-label="グローバルナビゲーション"]').getBoundingClientRect();
+        return [logo.bottom, band.top, band.bottom, nav.top];
+      });
       await context.close();
-      assert(sw <= iw, `幅 ${width}: scrollWidth ${sw} > innerWidth ${iw}`);
+      assert(bandTop >= logoBottom && bandTop - logoBottom < 40, `幅 ${width}: 運行情報の帯が社名の行の直後にない（社名の下端 ${logoBottom}、帯の上端 ${bandTop}）`);
+      assert(navTop >= bandBottom - 1, `幅 ${width}: 主ナビが運行情報の帯より上にある`);
     }
+  },
+
+  async mainNav(browser, prepare) {
+    const { context, page } = await open(browser, { prepare });
+    const links = page.getByRole("navigation", { name: "グローバルナビゲーション" }).getByRole("link");
+    const names = (await links.allInnerTexts()).map((t) => t.replace(/\s+/g, ""));
+    for (const item of NAV_ITEMS) assert(names.includes(item), `主ナビに「${item}」が無い: ${names.join("・")}`);
+    assert(names.length === NAV_ITEMS.length, `主ナビの項目が ${names.length} 個（4 個のはず）: ${names.join("・")}`);
+    for (let i = 0; i < names.length; i++) {
+      const href = await links.nth(i).getAttribute("href");
+      assert(href?.startsWith("#") && (await page.locator(href).count()) === 1, `主ナビのリンク先 ${href} が無い`);
+    }
+    await context.close();
   },
 
   async menuToggle(browser, prepare) {
@@ -98,12 +158,239 @@ const checks = {
     assert((await toggle.getAttribute("aria-expanded")) === "false", "ナビのリンクを押しても閉じない");
     await context.close();
 
-    const wide = await open(browser, { width: 1280, prepare });
-    const wideToggle = wide.page.locator("[data-nav-toggle]");
-    const wideLink = wide.page.getByRole("navigation", { name: "グローバルナビゲーション" }).getByRole("link").first();
-    assert(!(await wideToggle.isVisible()), "幅 1280 でメニューのボタンが見えている");
-    assert(await wideLink.isVisible(), "幅 1280 でナビのリンクが見えない");
-    await wide.context.close();
+    for (const width of [768, 1280]) {
+      const wide = await open(browser, { width, prepare });
+      const wideToggle = wide.page.getByRole("button", { name: /メニューを(開く|閉じる)/ });
+      const wideLink = wide.page.getByRole("navigation", { name: "グローバルナビゲーション" }).getByRole("link").first();
+      assert(!(await wideToggle.isVisible()), `幅 ${width} でメニューのボタンが見えている`);
+      assert(await wideLink.isVisible(), `幅 ${width} でナビのリンクが見えない`);
+      await wide.context.close();
+    }
+  },
+
+  async carouselStructure(browser, prepare) {
+    const { context, page } = await open(browser, { prepare });
+    assert((await carousel(page).count()) === 1, "aria-roledescription=carousel の要素が無い");
+    const n = await slides(page).count();
+    assert(n === SLIDE_COUNT, `スライドが ${n} 枚（${SLIDE_COUNT} 枚のはず）`);
+    for (let i = 0; i < n; i++) {
+      const s = slides(page).nth(i);
+      assert((await s.getAttribute("role")) === "group", `${i + 1} 枚目の role が group ではない`);
+      const label = (await s.getAttribute("aria-label")) ?? "";
+      assert(label.startsWith(`${n} 枚中 ${i + 1} 枚目: `) && label.length > `${n} 枚中 ${i + 1} 枚目: `.length, `${i + 1} 枚目の aria-label が「${n} 枚中 ${i + 1} 枚目: …」ではない: ${label}`);
+      const hidden = await s.evaluate((el) => [el.inert, el.getAttribute("aria-hidden")]);
+      if (i === 0) assert(!hidden[0] && hidden[1] !== "true", "1 枚目が inert か aria-hidden になっている");
+      else assert(hidden[0] && hidden[1] === "true", `${i + 1} 枚目が inert と aria-hidden="true" になっていない`);
+    }
+    await context.close();
+  },
+
+  async carouselPlaceholders(browser, prepare) {
+    const { context, page } = await open(browser, { prepare });
+    const n = await slides(page).count();
+    for (let i = 0; i < n; i++) {
+      const s = slides(page).nth(i);
+      const img = s.locator("img");
+      const info = await img.evaluate(async (el) => {
+        await el.decode().catch(() => {});
+        return { cls: el.classList.contains("is-placeholder"), rendering: getComputedStyle(el).imageRendering, w: el.naturalWidth, h: el.naturalHeight, src: el.getAttribute("src") };
+      });
+      assert(info.cls, `${i + 1} 枚目の絵に is-placeholder が無い`);
+      assert(info.rendering === "pixelated", `${i + 1} 枚目の絵が pixelated ではない: ${info.rendering}`);
+      assert(info.w === 192 && info.h === 108, `${i + 1} 枚目の絵が 192×108 ではない: ${info.w}×${info.h}（${info.src}）`);
+      assert((await s.getByText("写真準備中").count()) === 1, `${i + 1} 枚目に「写真準備中」の札が無い`);
+    }
+    assert(await slides(page).first().getByText("写真準備中").isVisible(), "1 枚目の「写真準備中」の札が見えない");
+    await context.close();
+  },
+
+  async carouselAutoplay(browser, prepare) {
+    const { context, page } = await open(browser, { clock: true, prepare });
+    assert((await currentSlide(page)) === 1, "最初に 1 枚目が出ていない");
+    assert((await liveValue(page)) === "off", `自動送りの間の aria-live が off ではない: ${await liveValue(page)}`);
+    await page.clock.runFor(INTERVAL);
+    assert((await currentSlide(page)) === 2, "8 秒たっても 2 枚目に送られない");
+    // 手で送ると 8 秒を数え直し、aria-live は polite になる
+    await page.clock.runFor(INTERVAL - 2000);
+    await carousel(page).getByRole("button", { name: "次のスライド" }).click();
+    await leaveCarousel(page);
+    assert((await currentSlide(page)) === 3, "次へで 3 枚目に送られない");
+    assert((await liveValue(page)) === "polite", `手で送ったあとの aria-live が polite ではない: ${await liveValue(page)}`);
+    await page.clock.runFor(INTERVAL - 100);
+    assert((await currentSlide(page)) === 3, "手で送ったあと 8 秒より前に送られた（数え直していない）");
+    await page.clock.runFor(100);
+    assert((await currentSlide(page)) === 1, "最後の次に 1 枚目へ戻らない");
+    assert((await liveValue(page)) === "off", "自動で送ったあとの aria-live が off に戻らない");
+    await context.close();
+  },
+
+  async carouselControls(browser, prepare) {
+    const { context, page } = await open(browser, { width: 375, clock: true, prepare });
+    const c = carousel(page);
+    await c.getByRole("button", { name: "前のスライド" }).click();
+    assert((await currentSlide(page)) === 3, "1 枚目で前へを押しても 3 枚目にならない");
+    await c.getByRole("button", { name: "次のスライド" }).click();
+    assert((await currentSlide(page)) === 1, "3 枚目で次へを押しても 1 枚目にならない");
+    await c.getByRole("button", { name: "2 枚目のスライドを表示" }).click();
+    assert((await currentSlide(page)) === 2, "印の 2 を押しても 2 枚目にならない");
+    const dot = c.getByRole("button", { name: "2 枚目のスライドを表示" });
+    assert((await dot.getAttribute("aria-current")) === "true", "今の印に aria-current が無い");
+    await page.keyboard.press("ArrowRight");
+    assert((await currentSlide(page)) === 3, "右キーで送られない");
+    await page.keyboard.press("ArrowLeft");
+    assert((await currentSlide(page)) === 2, "左キーで戻らない");
+    // スワイプ: 横に 40px 以上かつ縦より大きいときだけ送る
+    const box = await c.locator("img").first().boundingBox();
+    const y = box.y + box.height / 2;
+    const drag = async (dx, dy) => {
+      await page.mouse.move(box.x + box.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width / 2 + dx, y + dy, { steps: 4 });
+      await page.mouse.up();
+    };
+    await drag(-80, 0);
+    assert((await currentSlide(page)) === 3, "左へスワイプしても次へ送られない");
+    await drag(80, 0);
+    assert((await currentSlide(page)) === 2, "右へスワイプしても前へ戻らない");
+    await drag(-30, 0);
+    assert((await currentSlide(page)) === 2, "30px のスワイプで送られた");
+    await drag(-50, 70);
+    assert((await currentSlide(page)) === 2, "縦に大きい動きで送られた");
+    await context.close();
+  },
+
+  async carouselPause(browser, prepare) {
+    const { context, page } = await open(browser, { clock: true, prepare });
+    const c = carousel(page);
+    await c.getByRole("button", { name: "自動再生を止める" }).click();
+    await leaveCarousel(page);
+    assert((await c.getByRole("button", { name: "自動再生を始める" }).count()) === 1, "止めてもボタンの名前が「自動再生を始める」にならない");
+    assert((await liveValue(page)) === "polite", "止めている間の aria-live が polite ではない");
+    await page.clock.runFor(INTERVAL * 2);
+    assert((await currentSlide(page)) === 1, "一時停止しても送られた");
+    await c.getByRole("button", { name: "自動再生を始める" }).click();
+    await leaveCarousel(page);
+    await page.clock.runFor(INTERVAL);
+    assert((await currentSlide(page)) === 2, "再生に戻しても送られない");
+    await context.close();
+  },
+
+  async carouselReducedMotion(browser, prepare) {
+    const { context, page } = await open(browser, { reducedMotion: "reduce", clock: true, prepare });
+    await page.clock.runFor(INTERVAL * 2);
+    assert((await currentSlide(page)) === 1, "動きを減らす設定でも自動で送られた");
+    assert((await carousel(page).getByRole("button", { name: "自動再生を始める" }).count()) === 1, "動きを減らす設定で、ボタンが止まっている状態を示していない");
+    assert((await liveValue(page)) === "polite", "動きを減らす設定で aria-live が polite ではない");
+    await context.close();
+  },
+
+  async carouselStopsWhenAttending(browser, prepare) {
+    const { context, page } = await open(browser, { clock: true, prepare });
+    const c = carousel(page);
+    // マウスを乗せている間は止まり、離すと 8 秒後に送る
+    await c.locator("img").first().hover();
+    await page.clock.runFor(INTERVAL * 2);
+    assert((await currentSlide(page)) === 1, "マウスを乗せている間に送られた");
+    await page.mouse.move(1, 1);
+    await page.clock.runFor(INTERVAL);
+    assert((await currentSlide(page)) === 2, "マウスを離しても送られない");
+    // フォーカスがある間は止まる
+    await c.getByRole("button", { name: "次のスライド" }).focus();
+    await page.clock.runFor(INTERVAL * 2);
+    assert((await currentSlide(page)) === 2, "フォーカスがある間に送られた");
+    await leaveCarousel(page);
+    await page.clock.runFor(INTERVAL);
+    assert((await currentSlide(page)) === 3, "フォーカスを外しても送られない");
+    // タブが隠れている間は止まる
+    await page.evaluate(() => {
+      Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "hidden" });
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.clock.runFor(INTERVAL * 2);
+    assert((await currentSlide(page)) === 3, "タブが隠れている間に送られた");
+    await context.close();
+  },
+
+  async carouselWithoutJs(browser, prepare) {
+    const { context, page } = await open(browser, { js: false, prepare });
+    const visible = await slides(page).evaluateAll((ss) => ss.map((s) => s.getBoundingClientRect().height > 0 && getComputedStyle(s).visibility !== "hidden"));
+    assert(visible[0], "JS なしで 1 枚目が見えない");
+    assert(visible.slice(1).every((v) => !v), "JS なしで 2 枚目以降が見えている");
+    const controls = await carousel(page).getByRole("button").evaluateAll((bs) => bs.filter((b) => b.getBoundingClientRect().height > 0).length);
+    assert(controls === 0, `JS なしで使えないボタンが ${controls} 個見えている`);
+    await context.close();
+  },
+
+  async pendingHasNoHref(browser, prepare) {
+    const { context, page } = await open(browser, { prepare });
+    for (const name of PENDING_ITEMS) {
+      const found = await page.evaluate((name) => {
+        const els = [...document.querySelectorAll("body *")].filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim() === name));
+        return els.map((el) => ({ link: !!el.closest("a[href]"), pending: (el.parentElement?.textContent ?? "").includes("準備中") }));
+      }, name);
+      assert(found.length > 0, `「${name}」が無い`);
+      assert(found.every((f) => !f.link), `「${name}」がリンクになっている（href がある）`);
+      assert(found.every((f) => f.pending), `「${name}」に「準備中」と書いていない`);
+    }
+    // リンクはページ内の #id とトップへの ./ だけ。行き先の無い外のリンクを作らない
+    const hrefs = await page.$$eval("a[href]", (as) => as.map((a) => a.getAttribute("href")));
+    const bad = hrefs.filter((h) => !(h === "./" || (h.startsWith("#") && h.length > 1)));
+    assert(bad.length === 0, `行き先の無いリンクがある: ${bad.join(", ")}`);
+    await context.close();
+  },
+
+  async noHorizontalScroll(browser, prepare) {
+    for (const width of WIDTHS) {
+      const { context, page } = await open(browser, { width, prepare });
+      const [sw, iw] = await page.evaluate(() => [document.documentElement.scrollWidth, window.innerWidth]);
+      // overflow: hidden の親の中で、子の右端が親の右端を越えていない（見えないスライドは除く）
+      const clipped = await page.evaluate(() => {
+        const out = [];
+        for (const parent of document.querySelectorAll("body *")) {
+          const s = getComputedStyle(parent);
+          if (!/hidden|clip/.test(s.overflowX)) continue;
+          const pr = parent.getBoundingClientRect();
+          if (pr.width < 2 || pr.height < 2) continue;
+          for (const child of parent.querySelectorAll("*")) {
+            if (child.closest("[inert]")) continue;
+            const r = child.getBoundingClientRect();
+            if (r.width === 0 || r.height === 0) continue;
+            if (r.right > pr.right + 1) out.push(`${child.tagName.toLowerCase()}.${child.className} が ${parent.tagName.toLowerCase()}.${parent.className} を ${Math.round(r.right - pr.right)}px はみ出し`);
+          }
+        }
+        return out;
+      });
+      await context.close();
+      assert(sw <= iw, `幅 ${width}: scrollWidth ${sw} > innerWidth ${iw}`);
+      assert(clipped.length === 0, `幅 ${width}: ${clipped.slice(0, 3).join(" / ")}`);
+    }
+  },
+
+  async minFontSize(browser, prepare) {
+    for (const width of WIDTHS) {
+      const { context, page } = await open(browser, { width, prepare });
+      const small = await page.evaluate(() => {
+        const out = [];
+        for (const el of document.querySelectorAll("body *")) {
+          if (el.closest("[inert]") || el.closest(".skip-link")) continue;
+          const hasText = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+          if (!hasText) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width === 0 || r.height === 0) continue;
+          let px = parseFloat(getComputedStyle(el).fontSize);
+          const svg = el.closest("svg");
+          if (svg) {
+            const vb = svg.viewBox.baseVal;
+            if (vb && vb.width) px *= svg.getBoundingClientRect().width / vb.width;
+          }
+          if (px < 11.95) out.push(`「${el.textContent.trim().slice(0, 12)}」${px.toFixed(1)}px`);
+        }
+        return out;
+      });
+      await context.close();
+      assert(small.length === 0, `幅 ${width}: 12px 未満の文字 ${small.slice(0, 4).join(" / ")}`);
+    }
   },
 
   async worksWithoutJs(browser, prepare) {
@@ -111,17 +398,23 @@ const checks = {
       const { context, page } = await open(browser, { width, js: false, prepare });
       const navLinks = page.getByRole("navigation", { name: "グローバルナビゲーション" }).getByRole("link");
       const n = await navLinks.count();
-      assert(n >= 5, `JS なし・幅 ${width}: ナビのリンクが ${n} 本しかない`);
-      for (let i = 0; i < n; i++) {
-        const link = navLinks.nth(i);
-        assert(await link.isVisible(), `JS なし・幅 ${width}: ナビのリンク ${i + 1} 本目が見えない`);
-        const href = await link.getAttribute("href");
-        assert(href?.startsWith("#") && (await page.locator(href).count()) === 1, `JS なし: リンク先 ${href} が無い`);
-      }
-      assert(!(await page.locator("[data-nav-toggle]").isVisible()), `JS なし・幅 ${width}: 使えないメニューのボタンが見えている`);
-      const hidden = await page.$$eval("main section", (ss) => ss.filter((s) => s.offsetHeight === 0).map((s) => s.id));
-      assert(hidden.length === 0, `JS なしで見えない節がある: ${hidden.join(",")}`);
+      assert(n === NAV_ITEMS.length, `JS なし・幅 ${width}: ナビのリンクが ${n} 本`);
+      for (let i = 0; i < n; i++) assert(await navLinks.nth(i).isVisible(), `JS なし・幅 ${width}: ナビのリンク ${i + 1} 本目が見えない`);
+      assert(!(await page.getByRole("button", { name: /メニューを/ }).isVisible()), `JS なし・幅 ${width}: 使えないメニューのボタンが見えている`);
+      // 文字を持つ要素がすべて見えている（JS なしで隠すと決めた 2 枚目以降のスライドと、画面外のスキップリンクは除く）
+      const hidden = await page.evaluate(() => {
+        const slides = [...document.querySelectorAll('[aria-roledescription="slide"]')].slice(1);
+        return [...document.querySelectorAll("body *")]
+          .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
+          .filter((el) => !el.closest(".skip-link") && !slides.some((s) => s.contains(el)) && !el.closest("svg title"))
+          .filter((el) => {
+            const r = el.getBoundingClientRect();
+            return r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === "hidden";
+          })
+          .map((el) => el.textContent.trim().slice(0, 16));
+      });
       await context.close();
+      assert(hidden.length === 0, `JS なし・幅 ${width}: 見えない文字がある: ${hidden.slice(0, 4).join(" / ")}`);
     }
   },
 
@@ -151,16 +444,55 @@ const checks = {
   async logoRisingSun(browser, prepare) {
     const { context, page } = await open(browser, { width: 1280, scale: 2, prepare });
     const logo = page.getByRole("banner").getByRole("link", { name: "芝山旅客鉄道", exact: true });
-    const crestRed = await countColor(page, logo.locator(".logo-crest"), SHU);
-    const nameRed = await countColor(page, logo.locator(".logo-name"), SHU);
+    const crestRed = await colorStats(page, logo.locator(".logo-crest"), SHU);
+    const nameRed = await colorStats(page, logo.locator(".logo-name"), SHU);
     const footer = page.getByRole("contentinfo");
-    const footCrest = await countColor(page, footer.locator(".logo-crest"), ASAHI);
-    const footName = await countColor(page, footer.locator(".logo-name"), ASAHI);
+    const footCrest = await colorStats(page, footer.locator(".logo-crest"), ASAHI);
+    const footName = await colorStats(page, footer.locator(".logo-name"), ASAHI);
     await context.close();
-    assert(crestRed >= 20, `ヘッダーの紋章に朱の丸が見えない（朱の画素 ${crestRed}）`);
-    assert(nameRed >= 8, `ヘッダーの社名「山」に朱の丸が見えない（朱の画素 ${nameRed}）`);
-    assert(footCrest >= 20, `フッター（反転）の紋章に黄の丸が見えない（黄の画素 ${footCrest}）`);
-    assert(footName >= 8, `フッター（反転）の社名に黄の丸が見えない（黄の画素 ${footName}）`);
+    assert(crestRed.n >= 20, `ヘッダーの紋章に朱の丸が見えない（朱の画素 ${crestRed.n}）`);
+    assert(nameRed.n >= 8, `ヘッダーの社名「山」に朱の丸が見えない（朱の画素 ${nameRed.n}）`);
+    assert(footCrest.n >= 20, `フッター（反転）の紋章に黄の丸が見えない（黄の画素 ${footCrest.n}）`);
+    assert(footName.n >= 8, `フッター（反転）の社名に黄の丸が見えない（黄の画素 ${footName.n}）`);
+  },
+
+  async yamaDotPosition(browser, prepare) {
+    for (const width of [375, 1280]) {
+      const { context, page } = await open(browser, { width, scale: 2, prepare });
+      const yama = page.getByRole("banner").locator(".logo-yama");
+      const s = await colorStats(page, yama, SHU);
+      await context.close();
+      assert(s.n >= 8, `幅 ${width}: 「山」に朱の丸が見えない（朱の画素 ${s.n}）`);
+      assert(s.x > 0.6 && s.y < 0.5, `幅 ${width}: 朱の丸が「山」の右上にない（重心 x ${s.x.toFixed(2)}、y ${s.y.toFixed(2)}）`);
+    }
+  },
+
+  async stationFacts(browser, prepare) {
+    const { context, page } = await open(browser, { prepare });
+    const section = page.getByRole("region", { name: /駅情報/ });
+    const text = await section.innerText();
+    for (const st of STATIONS) assert(text.includes(st), `駅情報に「${st}」が無い`);
+    assert(/仮/.test(text), "駅情報に「仮」である旨が無い");
+    // 駅ナンバーは芝山の EN01・HS05 だけ。ページの中でほかの番号を出さない
+    const all = await page.evaluate(() => {
+      const parts = [document.body.innerText];
+      for (const el of document.querySelectorAll("[aria-label], title")) parts.push(el.getAttribute("aria-label") ?? el.textContent);
+      return parts.join(" ");
+    });
+    const numbers = [...new Set(all.match(/\b(EN|HS)\s?\d{2}\b/g)?.map((m) => m.replace(/\s/g, "")) ?? [])];
+    assert(numbers.every((n) => n === "EN01" || n === "HS05"), `ガイドに無い駅ナンバーがある: ${numbers.join(",")}`);
+    const badges = await section.getByRole("img", { name: /駅ナンバー/ }).allTextContents();
+    await context.close();
+    assert(badges.length === 2, `駅ナンバーの絵が ${badges.length} 個（芝山の EN01・HS05 の 2 個のはず）`);
+  },
+
+  async noFaresOrGuideExplainers(browser, prepare) {
+    const { context, page } = await open(browser, { prepare });
+    const text = await page.locator("body").innerText();
+    await context.close();
+    assert(!/\d[\d,]*\s?円/.test(text), "運賃・値段の数字がある");
+    assert(!/\b\d{1,2}:\d{2}\b/.test(text), "時刻の数字がある");
+    for (const w of ["色覚", "紋章は", "駅名標は", "細帯を重ね"]) assert(!text.includes(w), `ブランドガイドの解説が残っている: 「${w}」`);
   },
 
   async fictionNote(browser, prepare) {
@@ -193,24 +525,69 @@ const checks = {
   },
 };
 
-// 対照: わざと壊したページで、その検査が FAIL になることを確かめる。
+// 応答の本文を書き換える細工
+const rewrite = (glob, edit) => (page) =>
+  page.route(glob, async (route) => {
+    const res = await route.fetch();
+    await route.fulfill({ response: res, body: edit(await res.text()) });
+  });
+const addCss = (css) => rewrite("**/style.css", (body) => `${body}\n${css}`);
+
+// 対照: わざと壊したページで、その検査が狙った理由で FAIL になることを確かめる。
 const controls = [
   {
     name: "対照: 「山」の朱の丸を CSS で消すと logoRisingSun が落ちる",
     check: "logoRisingSun",
-    expect: /朱の丸が見えない/,
-    prepare: (page) =>
-      page.route("**/style.css", async (route) => {
-        const res = await route.fetch();
-        const body = (await res.text()) + "\n.logo-yama { background: none !important; }";
-        await route.fulfill({ response: res, body });
-      }),
+    expect: /社名「山」に朱の丸が見えない/,
+    prepare: addCss(".logo-yama { background: none !important; }"),
+  },
+  {
+    name: "対照: 朱の丸を「山」の左へずらすと yamaDotPosition が落ちる",
+    check: "yamaDotPosition",
+    expect: /右上にない/,
+    prepare: addCss(".logo-yama { background-position: -0.55em 0 !important; }"),
   },
   {
     name: "対照: 紋章を 404 にすると imagesLoad が落ちる",
     check: "imagesLoad",
     expect: /読めない img: crest\.svg/,
     prepare: (page) => page.route("**/crest.svg", (route) => route.fulfill({ status: 404, body: "" })),
+  },
+  {
+    name: "対照: 「時刻表」をリンクにすると pendingHasNoHref が落ちる",
+    check: "pendingHasNoHref",
+    expect: /「時刻表」がリンクになっている/,
+    prepare: rewrite(`${BASE_URL}/`, (body) => body.replace(/(<span class="shortcut__label">)時刻表(<\/span>)/, '<a href="#news">$1時刻表$2</a>')),
+  },
+  {
+    name: "対照: スライドの絵を枠より広げると noHorizontalScroll が落ちる",
+    check: "noHorizontalScroll",
+    expect: /はみ出し/,
+    prepare: addCss('[aria-roledescription="slide"] img { width: 200%; max-width: none; }'),
+  },
+  {
+    name: "対照: お知らせの日付を 10px にすると minFontSize が落ちる",
+    check: "minFontSize",
+    expect: /12px 未満/,
+    prepare: addCss(".news-list time { font-size: 10px !important; }"),
+  },
+  {
+    name: "対照: 送りの間隔を 3 秒にすると carouselAutoplay が落ちる",
+    check: "carouselAutoplay",
+    expect: /8 秒より前に送られた/,
+    prepare: rewrite("**/main.js", (body) => body.replace("const INTERVAL = 8000;", "const INTERVAL = 3000;")),
+  },
+  {
+    name: "対照: 動きを減らす設定を見なくすると carouselReducedMotion が落ちる",
+    check: "carouselReducedMotion",
+    expect: /自動で送られた/,
+    prepare: rewrite("**/main.js", (body) => body.replace("(prefers-reduced-motion: reduce)", "(prefers-reduced-motion: no-such-value)")),
+  },
+  {
+    name: "対照: 運行情報の帯をフッターの前へ動かすと operationBand が落ちる",
+    check: "operationBand",
+    expect: /直後にない/,
+    prepare: addCss('[aria-labelledby="operation-heading"] { position: absolute; top: 3000px; }'),
   },
 ];
 
