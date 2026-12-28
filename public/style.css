@@ -113,6 +113,7 @@ a:hover { color: var(--ink); }
 /* 「準備中」の札 */
 .pending-tag {
   display: inline-block;
+  white-space: nowrap;
   margin-left: 6px;
   padding: 0 6px;
   border: 1px solid var(--rule);
