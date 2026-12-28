@@ -208,7 +208,16 @@ const checks = {
     const { context, page } = await open(browser, { clock: true, prepare });
     assert((await currentSlide(page)) === 1, "最初に 1 枚目が出ていない");
     assert((await liveValue(page)) === "off", `自動送りの間の aria-live が off ではない: ${await liveValue(page)}`);
-    await page.clock.runFor(INTERVAL);
+    // 最初の 8 秒に送られた回数を 1 秒ずつ数える。open() は読み込みの間も時間を流すので、
+    // 送られる時刻ではなく回数で見る（間隔が短ければ 2 回以上になる）
+    let moves = 0;
+    for (let t = 0, last = 1; t < INTERVAL; t += 1000) {
+      await page.clock.runFor(1000);
+      const now = await currentSlide(page);
+      if (now !== last) moves++;
+      last = now;
+    }
+    assert(moves <= 1, `最初の 8 秒の間に ${moves} 回送られた（送りの間隔が短い）`);
     assert((await currentSlide(page)) === 2, "8 秒たっても 2 枚目に送られない");
     // 手で送ると 8 秒を数え直し、aria-live は polite になる
     await page.clock.runFor(INTERVAL - 2000);
@@ -401,12 +410,13 @@ const checks = {
       assert(n === NAV_ITEMS.length, `JS なし・幅 ${width}: ナビのリンクが ${n} 本`);
       for (let i = 0; i < n; i++) assert(await navLinks.nth(i).isVisible(), `JS なし・幅 ${width}: ナビのリンク ${i + 1} 本目が見えない`);
       assert(!(await page.getByRole("button", { name: /メニューを/ }).isVisible()), `JS なし・幅 ${width}: 使えないメニューのボタンが見えている`);
-      // 文字を持つ要素がすべて見えている（JS なしで隠すと決めた 2 枚目以降のスライドと、画面外のスキップリンクは除く）
+      // 文字を持つ要素がすべて見えている（JS なしで隠すと決めた 2 枚目以降のスライド、画面外のスキップリンク、
+      // JS が無いと使えないので hidden のままにした部品（制約 4 節）は除く）
       const hidden = await page.evaluate(() => {
         const slides = [...document.querySelectorAll('[aria-roledescription="slide"]')].slice(1);
         return [...document.querySelectorAll("body *")]
           .filter((el) => [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()))
-          .filter((el) => !el.closest(".skip-link") && !slides.some((s) => s.contains(el)) && !el.closest("svg title"))
+          .filter((el) => !el.closest(".skip-link") && !el.closest("[hidden]") && !slides.some((s) => s.contains(el)) && !el.closest("svg title"))
           .filter((el) => {
             const r = el.getBoundingClientRect();
             return r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === "hidden";
@@ -574,7 +584,7 @@ const controls = [
   {
     name: "対照: 送りの間隔を 3 秒にすると carouselAutoplay が落ちる",
     check: "carouselAutoplay",
-    expect: /8 秒より前に送られた/,
+    expect: /送りの間隔が短い/,
     prepare: rewrite("**/main.js", (body) => body.replace("const INTERVAL = 8000;", "const INTERVAL = 3000;")),
   },
   {

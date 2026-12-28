@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 108" width="192" height="108" shape-rendering="crispEdges">
+  <!-- 差し替え用の絵: 沿線の丘と田畑の形。写真に替えるまでの仮 -->
+  <rect width="192" height="108" fill="#e3edf1"/>
+  <rect x="0" y="48" width="64" height="20" fill="#8fb27c"/>
+  <rect x="16" y="40" width="40" height="8" fill="#8fb27c"/>
+  <rect x="96" y="44" width="96" height="24" fill="#a3c38f"/>
+  <rect x="120" y="34" width="56" height="10" fill="#a3c38f"/>
+  <rect y="68" width="192" height="40" fill="#b8d39c"/>
+  <rect y="80" width="192" height="4" fill="#d7e6c0"/>
+  <rect y="94" width="192" height="4" fill="#d7e6c0"/>
+  <rect x="88" y="68" width="16" height="40" fill="#e2d6b8"/>
+  <rect x="150" y="14" width="12" height="12" fill="#f2c94c"/>
+</svg>

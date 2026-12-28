@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>芝山旅客鉄道</title>
-  <meta name="description" content="芝山旅客鉄道（架空の鉄道会社）のご案内。遠新線と博新線、列車の種別、車両、駅のサインを紹介します。">
+  <meta name="description" content="芝山旅客鉄道（架空の鉄道会社）の公式サイト。運行情報、お知らせ、駅情報、沿線情報、車両のご紹介。">
   <link rel="icon" href="crest.svg" type="image/svg+xml">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -16,40 +16,97 @@
   <a class="skip-link" href="#main-content">本文へスキップ</a>
 
   <header class="site-header">
-    <div class="wrap site-header__inner">
-      <a class="logo" href="./">
-        <img class="logo-crest" src="crest.svg" alt="" width="200" height="200">
-        <span class="logo-name">芝<span class="logo-yama">山</span>旅客鉄道</span>
-      </a>
+    <div class="wrap site-header__top">
+      <h1 class="site-title">
+        <a class="logo" href="./">
+          <img class="logo-crest" src="crest.svg" alt="" width="200" height="200">
+          <span class="logo-name">芝<span class="logo-yama">山</span>旅客鉄道</span>
+        </a>
+      </h1>
+      <p class="utility"><span class="utility__item">採用情報</span><span class="pending-tag">準備中</span></p>
       <button class="nav-toggle" type="button" data-nav-toggle aria-expanded="false" aria-controls="global-nav-list" aria-label="メニューを開く" hidden>
         <span class="nav-toggle__bar" aria-hidden="true"></span>
+        <span class="nav-toggle__text" aria-hidden="true" lang="en">MENU</span>
       </button>
-      <nav class="global-nav" aria-label="グローバルナビゲーション">
-        <ul class="global-nav__list" id="global-nav-list" data-nav>
-          <li><a href="#news">お知らせ</a></li>
-          <li><a href="#lines">路線と駅</a></li>
-          <li><a href="#trains">列車のご案内</a></li>
-          <li><a href="#cars">車両</a></li>
-          <li><a href="#signs">駅のサイン</a></li>
-          <li><a href="#company">会社案内</a></li>
-          <li><a href="#contact">お問い合わせ</a></li>
-        </ul>
-      </nav>
     </div>
+
+    <section class="operation" aria-labelledby="operation-heading">
+      <div class="wrap operation__inner">
+        <h2 class="operation__label" id="operation-heading">運行情報</h2>
+        <p class="operation__text">遠新線・博新線は、平常どおり運転しています。<span class="operation__sample">（表示の見本）</span></p>
+        <ul class="operation__links">
+          <li><span class="chip"><span class="chip__label">列車走行位置</span><span class="chip__pending">準備中</span></span></li>
+          <li><span class="chip"><span class="chip__label">遅延証明書</span><span class="chip__pending">準備中</span></span></li>
+        </ul>
+      </div>
+    </section>
+
+    <nav class="global-nav" aria-label="グローバルナビゲーション">
+      <ul class="wrap global-nav__list" id="global-nav-list" data-nav>
+        <li><a href="#guide"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14M9 21l2-4M15 21l-2-4"/><circle cx="9" cy="13.5" r="0.8"/><circle cx="15" cy="13.5" r="0.8"/></svg>電車と駅のご案内</a></li>
+        <li><a href="#area"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20l6-9 4 5 3-4 5 8z"/><circle cx="17" cy="6" r="2"/></svg>沿線情報</a></li>
+        <li><a href="#company"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 21V7l8-4 8 4v14M4 21h16M9 21v-5h6v5M8 10h2M14 10h2"/></svg>会社情報</a></li>
+        <li><a href="#contact"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>お問い合わせ</a></li>
+      </ul>
+    </nav>
   </header>
 
   <main id="main-content" tabindex="-1">
-    <section class="hero" aria-labelledby="hero-heading">
-      <div class="wrap hero__inner">
-        <img class="hero__crest" src="crest.svg" alt="" width="200" height="200">
-        <div class="hero__text">
-          <p class="hero__company">芝<span class="logo-yama">山</span>旅客鉄道 <span class="en" lang="en">SHIBAYAMA RAILWAY</span></p>
-          <h1 class="hero__title" id="hero-heading"><span>レールは、</span><span>朝日へ。</span></h1>
-          <p class="hero__lead">遠くから延びてきたレールが、朱の丸へ跳ね上がって一点に集まる。芝山旅客鉄道の紋章は、その姿を「し」の字に描いています。遠新線と博新線、二つの路線を持つ鉄道会社です。</p>
+    <section class="banners" aria-labelledby="banners-heading">
+      <h2 class="visually-hidden" id="banners-heading">ピックアップ</h2>
+      <div class="wrap">
+        <div class="carousel" data-carousel aria-roledescription="carousel" aria-label="ピックアップ">
+          <div class="carousel__viewport" data-carousel-viewport>
+            <ul class="carousel__track" data-carousel-track aria-live="off">
+              <li class="carousel__slide" data-carousel-slide role="group" aria-roledescription="slide" aria-label="3 枚中 1 枚目: 遠新線・博新線のご案内">
+                <figure class="banner">
+                  <div class="banner__frame">
+                    <img class="banner__img is-placeholder" src="slides/banner-train.png" alt="差し替え用の仮の絵。線路を走る車両の形" width="192" height="108" fetchpriority="high" draggable="false">
+                    <span class="placeholder-tag">写真準備中</span>
+                  </div>
+                  <figcaption class="banner__caption">遠新線・博新線のご案内</figcaption>
+                </figure>
+              </li>
+              <li class="carousel__slide" data-carousel-slide role="group" aria-roledescription="slide" aria-label="3 枚中 2 枚目: 芝山駅のご案内">
+                <figure class="banner">
+                  <div class="banner__frame">
+                    <img class="banner__img is-placeholder" src="slides/banner-station.png" alt="差し替え用の仮の絵。駅舎の形" width="192" height="108" loading="lazy" draggable="false">
+                    <span class="placeholder-tag">写真準備中</span>
+                  </div>
+                  <figcaption class="banner__caption">芝山駅のご案内</figcaption>
+                </figure>
+              </li>
+              <li class="carousel__slide" data-carousel-slide role="group" aria-roledescription="slide" aria-label="3 枚中 3 枚目: 沿線のみどころ">
+                <figure class="banner">
+                  <div class="banner__frame">
+                    <img class="banner__img is-placeholder" src="slides/banner-area.png" alt="差し替え用の仮の絵。丘と田畑の形" width="192" height="108" loading="lazy" draggable="false">
+                    <span class="placeholder-tag">写真準備中</span>
+                  </div>
+                  <figcaption class="banner__caption">沿線のみどころ</figcaption>
+                </figure>
+              </li>
+            </ul>
+          </div>
+          <div class="carousel__controls" data-carousel-controls hidden>
+            <button class="carousel__btn" type="button" data-carousel-prev aria-label="前のスライド"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>
+            <div class="carousel__dots" data-carousel-dots></div>
+            <button class="carousel__btn" type="button" data-carousel-next aria-label="次のスライド"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+            <button class="carousel__btn carousel__pause" type="button" data-carousel-pause aria-label="自動再生を止める"><svg class="icon icon--pause" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5v14M15 5v14"/></svg><svg class="icon icon--play" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg></button>
+          </div>
         </div>
       </div>
-      <div class="hero__track">
-        <img class="hero__car" src="train-car-en.svg" alt="遠新線の車両の絵。クリームの車体に芝グリーンの太帯と藍の細帯" width="1300" height="230" fetchpriority="high">
+    </section>
+
+    <section class="section section--tight" id="guide" aria-labelledby="guide-heading">
+      <div class="wrap">
+        <h2 class="visually-hidden" id="guide-heading">電車と駅のご案内</h2>
+        <ul class="shortcuts">
+          <li class="shortcut"><svg class="icon shortcut__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="shortcut__label">時刻表</span><span class="shortcut__pending">準備中</span></li>
+          <li class="shortcut"><svg class="icon shortcut__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 7l4 5 4-5M12 12v6M8.5 13h7M8.5 16h7"/></svg><span class="shortcut__label">運賃</span><span class="shortcut__pending">準備中</span></li>
+          <li class="shortcut"><svg class="icon shortcut__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="12" cy="20" r="2"/><path d="M6.5 7.5l4 3M17.5 7.5l-4 3M12 14v4"/></svg><span class="shortcut__label">路線図</span><span class="shortcut__pending">準備中</span></li>
+          <li class="shortcut"><svg class="icon shortcut__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M14 7v10" stroke-dasharray="2 2"/></svg><span class="shortcut__label">きっぷ</span><span class="shortcut__pending">準備中</span></li>
+          <li class="shortcut"><svg class="icon shortcut__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span class="shortcut__label">ご利用案内</span><span class="shortcut__pending">準備中</span></li>
+        </ul>
       </div>
     </section>
 
@@ -57,117 +114,91 @@
       <div class="wrap">
         <h2 class="section-title" id="news-heading">お知らせ <span class="en" lang="en">NEWS</span></h2>
         <ul class="news-list">
-          <li><time class="num" datetime="2026-12-28">2026.12.28</time><p>ウェブサイトを公開しました。</p></li>
-          <li><time class="num" datetime="2026-12-28">2026.12.28</time><p>運賃と時刻表のご案内は準備中です。</p></li>
+          <li class="news-item"><time class="num" datetime="2026-12-28">2026.12.28</time><span class="news-item__cat">お知らせ</span><p class="news-item__title">ウェブサイトを公開しました。</p></li>
+          <li class="news-item"><time class="num" datetime="2026-12-28">2026.12.28</time><span class="news-item__cat">ご案内</span><p class="news-item__title">時刻表・運賃・きっぷのご案内は準備中です。</p></li>
+          <li class="news-item"><time class="num" datetime="2026-12-28">2026.12.28</time><span class="news-item__cat">ご案内</span><p class="news-item__title">駅名・駅ナンバーは仮のものです。決まりしだいお知らせします。</p></li>
         </ul>
+        <p class="section-note">お知らせの一覧のページは準備中です。</p>
       </div>
     </section>
 
-    <section class="section" id="lines" aria-labelledby="lines-heading">
+    <section class="section section--soft" id="stations" aria-labelledby="stations-heading">
       <div class="wrap">
-        <h2 class="section-title" id="lines-heading">路線と駅 <span class="en" lang="en">LINES &amp; STATIONS</span></h2>
-        <ul class="line-list">
-          <li class="line line--en">
-            <h3 class="line__name"><span class="line__code num" lang="en">EN</span>遠新線</h3>
-            <p>路線色は藍です。駅ナンバーの上半分に、路線記号 EN をこの色で示します。</p>
-          </li>
-          <li class="line line--hs">
-            <h3 class="line__name"><span class="line__code num" lang="en">HS</span>博新線</h3>
-            <p>路線色は柿です。藍と並べても、色覚の違いにかかわらず見分けやすい組み合わせを選んでいます。</p>
-          </li>
-        </ul>
-        <p class="section-note">停車駅と駅の並び、運賃は準備中です。</p>
-
-        <h3 class="sub-title">駅</h3>
-        <div class="station-feature">
-          <div class="station-feature__badges">
-<svg class="line-badge" viewBox="0 0 100 100" role="img" aria-label="駅ナンバー 遠新線 EN01"><title>駅ナンバー 遠新線 EN01</title><clipPath id="badge-en"><path d="M18.0,0 H82.0 A18.0,18.0 0 0 1 100,18.0 V82.0 A18.0,18.0 0 0 1 82.0,100 H18.0 A18.0,18.0 0 0 1 0,82.0 V18.0 A18.0,18.0 0 0 1 18.0,0 Z"/></clipPath><g clip-path="url(#badge-en)"><rect width="100" height="100" fill="#2c5aa0"/><rect width="100" height="50.0" fill="#ffffff"/></g><path d="M19.0,2.5 H81.0 A16.5,16.5 0 0 1 97.5,19.0 V81.0 A16.5,16.5 0 0 1 81.0,97.5 H19.0 A16.5,16.5 0 0 1 2.5,81.0 V19.0 A16.5,16.5 0 0 1 19.0,2.5 Z" fill="none" stroke="#2c5aa0" stroke-width="5"/><text x="50" y="28.000000000000004" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="36.0" letter-spacing="0" fill="#2c5aa0">EN</text><text x="50" y="75.0" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="27.0" letter-spacing="0" fill="#ffffff">01</text></svg>
-<svg class="line-badge" viewBox="0 0 100 100" role="img" aria-label="駅ナンバー 博新線 HS05"><title>駅ナンバー 博新線 HS05</title><clipPath id="badge-hs"><path d="M18.0,0 H82.0 A18.0,18.0 0 0 1 100,18.0 V82.0 A18.0,18.0 0 0 1 82.0,100 H18.0 A18.0,18.0 0 0 1 0,82.0 V18.0 A18.0,18.0 0 0 1 18.0,0 Z"/></clipPath><g clip-path="url(#badge-hs)"><rect width="100" height="100" fill="#d96c1e"/><rect width="100" height="50.0" fill="#ffffff"/></g><path d="M19.0,2.5 H81.0 A16.5,16.5 0 0 1 97.5,19.0 V81.0 A16.5,16.5 0 0 1 81.0,97.5 H19.0 A16.5,16.5 0 0 1 2.5,81.0 V19.0 A16.5,16.5 0 0 1 19.0,2.5 Z" fill="none" stroke="#d96c1e" stroke-width="5"/><text x="50" y="28.000000000000004" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="36.0" letter-spacing="0" fill="#d96c1e">HS</text><text x="50" y="75.0" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="27.0" letter-spacing="0" fill="#ffffff">05</text></svg>
-          </div>
-          <p class="station-name"><span class="station-name__kana">しばやま</span><span class="station-name__kanji">芝山</span><span class="en" lang="en">SHIBAYAMA</span></p>
-          <p class="station-feature__note">遠新線と博新線の乗換駅です。駅ナンバーは路線の数だけ並べます。</p>
-        </div>
+        <h2 class="section-title" id="stations-heading">駅情報 <span class="en" lang="en">STATIONS</span></h2>
+        <p class="section-note">駅名・駅ナンバーは仮のものです。路線ごとの駅の並びが決まっていないため、読みの五十音順に並べています。</p>
         <ul class="station-list">
-          <li><span class="station-list__kanji">芝山口</span><span class="station-list__kana">しばやまぐち</span><span class="en" lang="en">SHIBAYAMAGUCHI</span></li>
-          <li><span class="station-list__kanji">芝山東</span><span class="station-list__kana">しばやまひがし</span><span class="en" lang="en">SHIBAYAMA-HIGASHI</span></li>
-          <li><span class="station-list__kanji">中遠</span><span class="station-list__kana">なかとお</span><span class="en" lang="en">NAKATŌ</span></li>
-          <li><span class="station-list__kanji">遠野</span><span class="station-list__kana">とおの</span><span class="en" lang="en">TŌNO</span></li>
-          <li><span class="station-list__kanji">博多新</span><span class="station-list__kana">はかたしん</span><span class="en" lang="en">HAKATASHIN</span></li>
+          <li class="station">
+            <p class="station__name"><span class="station__kana">しばやま</span><span class="station__kanji">芝山</span><span class="en" lang="en">SHIBAYAMA</span></p>
+            <p class="station__numbers">
+<svg class="line-badge" viewBox="0 0 100 100" role="img" aria-label="駅ナンバー 遠新線 EN01"><title>駅ナンバー 遠新線 EN01</title><clipPath id="badge-en"><path d="M18.0,0 H82.0 A18.0,18.0 0 0 1 100,18.0 V82.0 A18.0,18.0 0 0 1 82.0,100 H18.0 A18.0,18.0 0 0 1 0,82.0 V18.0 A18.0,18.0 0 0 1 18.0,0 Z"/></clipPath><g clip-path="url(#badge-en)"><rect width="100" height="100" fill="#2c5aa0"/><rect width="100" height="50.0" fill="#ffffff"/></g><path d="M19.0,2.5 H81.0 A16.5,16.5 0 0 1 97.5,19.0 V81.0 A16.5,16.5 0 0 1 81.0,97.5 H19.0 A16.5,16.5 0 0 1 2.5,81.0 V19.0 A16.5,16.5 0 0 1 19.0,2.5 Z" fill="none" stroke="#2c5aa0" stroke-width="5"/><text x="50" y="28" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="36" fill="#2c5aa0">EN</text><text x="50" y="75" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="27" fill="#ffffff">01</text></svg>
+<svg class="line-badge" viewBox="0 0 100 100" role="img" aria-label="駅ナンバー 博新線 HS05"><title>駅ナンバー 博新線 HS05</title><clipPath id="badge-hs"><path d="M18.0,0 H82.0 A18.0,18.0 0 0 1 100,18.0 V82.0 A18.0,18.0 0 0 1 82.0,100 H18.0 A18.0,18.0 0 0 1 0,82.0 V18.0 A18.0,18.0 0 0 1 18.0,0 Z"/></clipPath><g clip-path="url(#badge-hs)"><rect width="100" height="100" fill="#d96c1e"/><rect width="100" height="50.0" fill="#ffffff"/></g><path d="M19.0,2.5 H81.0 A16.5,16.5 0 0 1 97.5,19.0 V81.0 A16.5,16.5 0 0 1 81.0,97.5 H19.0 A16.5,16.5 0 0 1 2.5,81.0 V19.0 A16.5,16.5 0 0 1 19.0,2.5 Z" fill="none" stroke="#d96c1e" stroke-width="5"/><text x="50" y="28" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="36" fill="#d96c1e">HS</text><text x="50" y="75" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="27" fill="#ffffff">05</text></svg>
+            </p>
+            <p class="station__note">遠新線・博新線の乗換駅</p>
+          </li>
+          <li class="station">
+            <p class="station__name"><span class="station__kana">しばやまぐち</span><span class="station__kanji">芝山口</span><span class="en" lang="en">SHIBAYAMAGUCHI</span></p>
+            <p class="station__numbers station__numbers--pending">駅ナンバー準備中</p>
+          </li>
+          <li class="station">
+            <p class="station__name"><span class="station__kana">しばやまひがし</span><span class="station__kanji">芝山東</span><span class="en" lang="en">SHIBAYAMA-HIGASHI</span></p>
+            <p class="station__numbers station__numbers--pending">駅ナンバー準備中</p>
+          </li>
+          <li class="station">
+            <p class="station__name"><span class="station__kana">とおの</span><span class="station__kanji">遠野</span><span class="en" lang="en">TŌNO</span></p>
+            <p class="station__numbers station__numbers--pending">駅ナンバー準備中</p>
+          </li>
+          <li class="station">
+            <p class="station__name"><span class="station__kana">なかとお</span><span class="station__kanji">中遠</span><span class="en" lang="en">NAKATŌ</span></p>
+            <p class="station__numbers station__numbers--pending">駅ナンバー準備中</p>
+          </li>
+          <li class="station">
+            <p class="station__name"><span class="station__kana">はかたしん</span><span class="station__kanji">博多新</span><span class="en" lang="en">HAKATASHIN</span></p>
+            <p class="station__numbers station__numbers--pending">駅ナンバー準備中</p>
+          </li>
         </ul>
-        <p class="section-note">駅名と駅ナンバーは、いずれも仮のものです。芝山以外の駅ナンバーは準備中です。</p>
+        <p class="section-note">各駅の構内図・のりば・設備のご案内は準備中です。</p>
       </div>
     </section>
 
-    <section class="section" id="trains" aria-labelledby="trains-heading">
+    <section class="section" id="area" aria-labelledby="area-heading">
       <div class="wrap">
-        <h2 class="section-title" id="trains-heading">列車のご案内 <span class="en" lang="en">TRAINS</span></h2>
-        <p class="section-lead">列車の種別は 5 つです。色だけに頼らず、種別名・英語名・記号を必ず並べて表示します。</p>
-        <ul class="type-list">
-          <li><svg class="train-type-mark" viewBox="0 0 200 80" role="img" aria-label="列車種別 普通"><title>列車種別 普通</title><clipPath id="q96145"><path d="M12,0 H188 A12,12 0 0 1 200,12 V68 A12,12 0 0 1 188,80 H12 A12,12 0 0 1 0,68 V12 A12,12 0 0 1 12,0 Z"/></clipPath><g clip-path="url(#q96145)"><rect width="200" height="80" fill="#ffffff"/><rect y="48.0" width="200" height="32.0" fill="#1e6b34"/></g><path d="M14.5,2.5 H185.5 A12,12 0 0 1 197.5,14.5 V65.5 A12,12 0 0 1 185.5,77.5 H14.5 A12,12 0 0 1 2.5,65.5 V14.5 A12,12 0 0 1 14.5,2.5 Z" fill="none" stroke="#1e6b34" stroke-width="5"/><text x="100.0" y="25.6" text-anchor="middle" dominant-baseline="central" font-family="'Noto Serif JP', serif" font-weight="900" font-size="30" letter-spacing="8" fill="#1e6b34">普通</text><text x="100.0" y="64.0" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="11" letter-spacing="1.5" fill="#ffffff">LOCAL</text></svg><span class="type-list__code">記号 <span class="num" lang="en">L</span></span></li>
-          <li><svg class="train-type-mark" viewBox="0 0 200 80" role="img" aria-label="列車種別 区間快速"><title>列車種別 区間快速</title><clipPath id="q40640"><path d="M12,0 H188 A12,12 0 0 1 200,12 V68 A12,12 0 0 1 188,80 H12 A12,12 0 0 1 0,68 V12 A12,12 0 0 1 12,0 Z"/></clipPath><g clip-path="url(#q40640)"><rect width="200" height="80" fill="#ffffff"/><rect y="48.0" width="200" height="32.0" fill="#f2c230"/></g><path d="M14.5,2.5 H185.5 A12,12 0 0 1 197.5,14.5 V65.5 A12,12 0 0 1 185.5,77.5 H14.5 A12,12 0 0 1 2.5,65.5 V14.5 A12,12 0 0 1 14.5,2.5 Z" fill="none" stroke="#f2c230" stroke-width="5"/><text x="100.0" y="25.6" text-anchor="middle" dominant-baseline="central" font-family="'Noto Serif JP', serif" font-weight="900" font-size="25" letter-spacing="2" fill="#1a1a1a">区間快速</text><text x="100.0" y="64.0" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="11" letter-spacing="1.5" fill="#1a1a1a">SECTION RAPID</text></svg><span class="type-list__code">記号 <span class="num" lang="en">SR</span></span></li>
-          <li><svg class="train-type-mark" viewBox="0 0 200 80" role="img" aria-label="列車種別 快速"><title>列車種別 快速</title><clipPath id="q78369"><path d="M12,0 H188 A12,12 0 0 1 200,12 V68 A12,12 0 0 1 188,80 H12 A12,12 0 0 1 0,68 V12 A12,12 0 0 1 12,0 Z"/></clipPath><g clip-path="url(#q78369)"><rect width="200" height="80" fill="#ffffff"/><rect y="48.0" width="200" height="32.0" fill="#d7261e"/></g><path d="M14.5,2.5 H185.5 A12,12 0 0 1 197.5,14.5 V65.5 A12,12 0 0 1 185.5,77.5 H14.5 A12,12 0 0 1 2.5,65.5 V14.5 A12,12 0 0 1 14.5,2.5 Z" fill="none" stroke="#d7261e" stroke-width="5"/><text x="100.0" y="25.6" text-anchor="middle" dominant-baseline="central" font-family="'Noto Serif JP', serif" font-weight="900" font-size="30" letter-spacing="8" fill="#d7261e">快速</text><text x="100.0" y="64.0" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="11" letter-spacing="1.5" fill="#ffffff">RAPID</text></svg><span class="type-list__code">記号 <span class="num" lang="en">R</span></span></li>
-          <li><svg class="train-type-mark" viewBox="0 0 200 80" role="img" aria-label="列車種別 通勤快速"><title>列車種別 通勤快速</title><clipPath id="q32329"><path d="M12,0 H188 A12,12 0 0 1 200,12 V68 A12,12 0 0 1 188,80 H12 A12,12 0 0 1 0,68 V12 A12,12 0 0 1 12,0 Z"/></clipPath><g clip-path="url(#q32329)"><rect width="200" height="80" fill="#ffffff"/><rect y="48.0" width="200" height="32.0" fill="#00a0d2"/></g><path d="M14.5,2.5 H185.5 A12,12 0 0 1 197.5,14.5 V65.5 A12,12 0 0 1 185.5,77.5 H14.5 A12,12 0 0 1 2.5,65.5 V14.5 A12,12 0 0 1 14.5,2.5 Z" fill="none" stroke="#00a0d2" stroke-width="5"/><text x="100.0" y="25.6" text-anchor="middle" dominant-baseline="central" font-family="'Noto Serif JP', serif" font-weight="900" font-size="25" letter-spacing="2" fill="#007fa7">通勤快速</text><text x="100.0" y="64.0" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="11" letter-spacing="1.5" fill="#1a1a1a">COMMUTER RAPID</text></svg><span class="type-list__code">記号 <span class="num" lang="en">CR</span></span></li>
-          <li><svg class="train-type-mark" viewBox="0 0 200 80" role="img" aria-label="列車種別 特急"><title>列車種別 特急</title><clipPath id="q48984"><path d="M12,0 H188 A12,12 0 0 1 200,12 V68 A12,12 0 0 1 188,80 H12 A12,12 0 0 1 0,68 V12 A12,12 0 0 1 12,0 Z"/></clipPath><g clip-path="url(#q48984)"><rect width="200" height="80" fill="#ffffff"/><rect y="48.0" width="200" height="32.0" fill="#6e3fa0"/></g><path d="M14.5,2.5 H185.5 A12,12 0 0 1 197.5,14.5 V65.5 A12,12 0 0 1 185.5,77.5 H14.5 A12,12 0 0 1 2.5,65.5 V14.5 A12,12 0 0 1 14.5,2.5 Z" fill="none" stroke="#6e3fa0" stroke-width="5"/><text x="100.0" y="25.6" text-anchor="middle" dominant-baseline="central" font-family="'Noto Serif JP', serif" font-weight="900" font-size="30" letter-spacing="8" fill="#6e3fa0">特急</text><text x="100.0" y="64.0" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="11" letter-spacing="1.5" fill="#ffffff">LTD. EXPRESS</text></svg><span class="type-list__code">記号 <span class="num" lang="en">LE</span></span></li>
+        <h2 class="section-title" id="area-heading">沿線情報 <span class="en" lang="en">AREA GUIDE</span></h2>
+        <ul class="card-list">
+          <li class="card">
+            <h3 class="card__title">沿線のみどころ</h3>
+            <svg class="icon card__icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20l6-9 4 5 3-4 5 8z"/><circle cx="17" cy="6" r="2"/></svg>
+            <p class="card__text">準備中</p>
+          </li>
+          <li class="card">
+            <h3 class="card__title">沿線のイベント</h3>
+            <svg class="icon card__icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            <p class="card__text">準備中</p>
+          </li>
+          <li class="card">
+            <h3 class="card__title">散策・ハイキング</h3>
+            <svg class="icon card__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="13" cy="4.5" r="2"/><path d="M10 21l2-6 3 3v3M12 15l-1-5 4 2 3-1M11 10l-3 2v3"/></svg>
+            <p class="card__text">準備中</p>
+          </li>
         </ul>
-        <p class="section-note">種別ごとの停車駅と時刻は準備中です。</p>
       </div>
     </section>
 
-    <section class="section section--cream" id="cars" aria-labelledby="cars-heading">
+    <section class="section section--soft" id="cars" aria-labelledby="cars-heading">
       <div class="wrap">
-        <h2 class="section-title" id="cars-heading">車両 <span class="en" lang="en">ROLLING STOCK</span></h2>
-        <p class="section-lead">車体は芝クリーム。腰に芝グリーンの太帯を巻き、その上に路線色の細帯を重ねて、どの路線の車両かを見分けられるようにしています。</p>
+        <h2 class="section-title" id="cars-heading">車両紹介 <span class="en" lang="en">ROLLING STOCK</span></h2>
         <ul class="car-list">
-          <li>
-            <figure>
-              <img src="train-car-en.svg" alt="遠新線の車両の絵。クリームの車体に芝グリーンの太帯と藍の細帯" width="1300" height="230" loading="lazy">
-              <figcaption>遠新線の車両（藍の細帯）</figcaption>
-            </figure>
+          <li class="car">
+            <img class="car__img" src="train-car-en.svg" alt="クリームの車体に芝グリーンの帯を巻いた車両の絵" width="1300" height="230" loading="lazy">
+            <h3 class="car__title">遠新線の車両</h3>
+            <p class="car__text">形式名・両数は準備中です。</p>
           </li>
-          <li>
-            <figure>
-              <img src="train-car-hs.svg" alt="博新線の車両の絵。クリームの車体に芝グリーンの太帯と柿の細帯" width="1300" height="230" loading="lazy">
-              <figcaption>博新線の車両（柿の細帯）</figcaption>
-            </figure>
+          <li class="car">
+            <img class="car__img" src="train-car-hs.svg" alt="クリームの車体に芝グリーンの帯を巻いた車両の絵" width="1300" height="230" loading="lazy">
+            <h3 class="car__title">博新線の車両</h3>
+            <p class="car__text">形式名・両数は準備中です。</p>
           </li>
         </ul>
-        <p class="section-note">車両形式ごとの塗装の細部と形式名は準備中です。</p>
-      </div>
-    </section>
-
-    <section class="section" id="signs" aria-labelledby="signs-heading">
-      <div class="wrap">
-        <h2 class="section-title" id="signs-heading">駅のサイン <span class="en" lang="en">STATION SIGNS</span></h2>
-        <p class="section-lead">駅名標は白地に芝グリーン。駅名は明朝、ローマ字は明朝の大文字で組みます。</p>
-        <figure class="sign-figure">
-<svg class="station-sign" viewBox="0 0 1006 320" role="img" aria-label="駅名標の見本。芝山、駅ナンバー EN01。左の隣駅は芝山口、右の隣駅は中遠"><title>駅名標の見本。芝山、駅ナンバー EN01。左の隣駅は芝山口、右の隣駅は中遠</title><rect x="1.5" y="1.5" width="1003" height="317" fill="#ffffff" stroke="#1e6b34" stroke-width="3"/><g transform="translate(3 3)"><polygon points="24.0,235.0 61.7,196.0 380.0,196.0 380.0,196.0 380.0,274.0 380.0,274.0 61.7,274.0" fill="#1e6b34"/><polygon points="976.0,235.0 938.3,196.0 620.0,196.0 620.0,196.0 620.0,274.0 620.0,274.0 938.3,274.0" fill="#1e6b34"/><rect x="379" y="196.0" width="242" height="78.0" fill="#1e6b34"/><path d="M79.74193548387098,194.0 L42,235.0 L79.74193548387098,276.0" fill="none" stroke="#ffffff" stroke-width="7"/><path d="M920.258064516129,194.0 L958,235.0 L920.258064516129,276.0" fill="none" stroke="#ffffff" stroke-width="7"/><text x="507.7" y="34" text-anchor="middle" dominant-baseline="central" font-family="'Noto Serif JP', serif" font-weight="700" font-size="22" letter-spacing="11" fill="#1e6b34">しばやま</text><text x="513.8" y="99" text-anchor="middle" dominant-baseline="central" font-family="'Noto Serif JP', serif" font-weight="900" font-size="92" letter-spacing="27.6" fill="#1e6b34">芝山</text><text x="505.1" y="160" text-anchor="middle" dominant-baseline="central" font-family="'Shippori Mincho B1', serif" font-weight="700" font-size="20" letter-spacing="6.4" fill="#1e6b34">SHIBAYAMA</text><image href="crest.svg" x="26" y="22" width="62" height="62"/><g transform="translate(912 20) scale(0.62)"><clipPath id="sign-en"><path d="M18.0,0 H82.0 A18.0,18.0 0 0 1 100,18.0 V82.0 A18.0,18.0 0 0 1 82.0,100 H18.0 A18.0,18.0 0 0 1 0,82.0 V18.0 A18.0,18.0 0 0 1 18.0,0 Z"/></clipPath><g clip-path="url(#sign-en)"><rect width="100" height="100" fill="#2c5aa0"/><rect width="100" height="50.0" fill="#ffffff"/></g><path d="M19.0,2.5 H81.0 A16.5,16.5 0 0 1 97.5,19.0 V81.0 A16.5,16.5 0 0 1 81.0,97.5 H19.0 A16.5,16.5 0 0 1 2.5,81.0 V19.0 A16.5,16.5 0 0 1 19.0,2.5 Z" fill="none" stroke="#2c5aa0" stroke-width="5"/><text x="50" y="28.000000000000004" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="36.0" letter-spacing="0" fill="#2c5aa0">EN</text><text x="50" y="75.0" text-anchor="middle" dominant-baseline="central" font-family="'Libre Franklin', sans-serif" font-weight="700" font-size="27.0" letter-spacing="0" fill="#ffffff">01</text></g><text x="102" y="225" text-anchor="start" dominant-baseline="central" font-family="'Noto Serif JP', serif" font-weight="900" font-size="27" letter-spacing="2.7" fill="#ffffff">芝山口</text><text x="102" y="249" text-anchor="start" dominant-baseline="central" font-family="'Noto Serif JP', serif" font-weight="700" font-size="11" letter-spacing="0" fill="#ffffff">しばやまぐち　<tspan font-family="'Shippori Mincho B1', serif" letter-spacing="1.54">SHIBAYAMAGUCHI</tspan></text><text x="898" y="225" text-anchor="end" dominant-baseline="central" font-family="'Noto Serif JP', serif" font-weight="900" font-size="27" letter-spacing="2.7" fill="#ffffff">中遠</text><text x="898" y="249" text-anchor="end" dominant-baseline="central" font-family="'Noto Serif JP', serif" font-weight="700" font-size="11" letter-spacing="0" fill="#ffffff">なかとお　<tspan font-family="'Shippori Mincho B1', serif" letter-spacing="1.54">NAKATŌ</tspan></text></g></svg>
-          <figcaption>駅名標の見本（芝山・中間駅・矢印は両側）</figcaption>
-        </figure>
-        <dl class="spec-list">
-          <div><dt>左上と右上</dt><dd>左上に会社の紋章、右上に駅ナンバー。乗換駅では駅ナンバーを並べます。</dd></div>
-          <div><dt>下の帯</dt><dd>隣の駅を左右に示します。終着駅では、隣の駅がない側に何も描きません。</dd></div>
-          <div><dt>駅ナンバー</dt><dd>上半分は白地に路線記号、下半分は路線色の地に 2 桁の駅番号を白で示します。</dd></div>
-        </dl>
-      </div>
-    </section>
-
-    <section class="section" id="company" aria-labelledby="company-heading">
-      <div class="wrap">
-        <h2 class="section-title" id="company-heading">会社案内 <span class="en" lang="en">COMPANY</span></h2>
-        <dl class="spec-list">
-          <div><dt>社名</dt><dd>芝山旅客鉄道</dd></div>
-          <div><dt>英文社名</dt><dd lang="en">SHIBAYAMA RAILWAY</dd></div>
-          <div><dt>路線</dt><dd>遠新線（<span class="num" lang="en">EN</span>）、博新線（<span class="num" lang="en">HS</span>）</dd></div>
-          <div><dt>紋章</dt><dd>レールの「し」が奥から迫り、朝日を表す朱の丸へ跳ね上がって一点に集まります。社名の「山」の右肩の丸も、同じ朝日です。</dd></div>
-          <div><dt>所在地・設立・代表者</dt><dd>準備中</dd></div>
-        </dl>
-      </div>
-    </section>
-
-    <section class="section" id="contact" aria-labelledby="contact-heading">
-      <div class="wrap">
-        <h2 class="section-title" id="contact-heading">お問い合わせ <span class="en" lang="en">CONTACT</span></h2>
-        <p class="section-note">お問い合わせの窓口は準備中です。</p>
+        <p class="section-note">車両の絵はブランドガイドの見本です。路線ごとの色の細帯は案の段階で、決まった塗装ではありません。</p>
       </div>
     </section>
   </main>
@@ -181,17 +212,34 @@
           <span class="logo-en" lang="en">SHIBAYAMA RAILWAY</span>
         </span>
       </p>
+
+      <div class="footer-blocks">
+        <section class="footer-block" id="company" aria-labelledby="company-heading">
+          <h2 class="footer-block__title" id="company-heading">会社情報</h2>
+          <dl class="spec-list">
+            <div><dt>社名</dt><dd>芝山旅客鉄道</dd></div>
+            <div><dt>英文社名</dt><dd lang="en">SHIBAYAMA RAILWAY</dd></div>
+            <div><dt>路線</dt><dd>遠新線（<span class="num" lang="en">EN</span>）・博新線（<span class="num" lang="en">HS</span>）</dd></div>
+            <div><dt>所在地・設立・代表者</dt><dd>準備中</dd></div>
+          </dl>
+        </section>
+        <section class="footer-block" id="contact" aria-labelledby="contact-heading">
+          <h2 class="footer-block__title" id="contact-heading">お問い合わせ</h2>
+          <p>お問い合わせの窓口は準備中です。</p>
+        </section>
+      </div>
+
       <nav class="footer-nav" aria-label="フッターナビゲーション">
         <ul>
-          <li><a href="#news">お知らせ</a></li>
-          <li><a href="#lines">路線と駅</a></li>
-          <li><a href="#trains">列車のご案内</a></li>
-          <li><a href="#cars">車両</a></li>
-          <li><a href="#signs">駅のサイン</a></li>
-          <li><a href="#company">会社案内</a></li>
+          <li><a href="#contact">お問い合わせ</a></li>
+          <li><span class="footer-nav__item">個人情報保護方針</span><span class="pending-tag pending-tag--reverse">準備中</span></li>
+          <li><span class="footer-nav__item">ご利用にあたって</span><span class="pending-tag pending-tag--reverse">準備中</span></li>
+          <li><span class="footer-nav__item">サイトマップ</span><span class="pending-tag pending-tag--reverse">準備中</span></li>
+          <li><span class="footer-nav__item">採用情報</span><span class="pending-tag pending-tag--reverse">準備中</span></li>
         </ul>
       </nav>
       <p class="footer-note">芝山旅客鉄道は架空の鉄道会社です。実在の団体・路線とは関係ありません。</p>
+      <p class="copyright"><small lang="en">© SHIBAYAMA RAILWAY</small></p>
     </div>
   </footer>
 </body>

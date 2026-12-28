@@ -31,5 +31,6 @@ services:
     <<: *devtools
     volumes:
       - ./brand:/app/brand:ro
+      - ./dev/placeholders:/app/dev/placeholders:ro
       - ./public:/app/public
     command: ["node", "images.mjs"]
