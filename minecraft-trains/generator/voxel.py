@@ -57,6 +57,8 @@ class Grid:
 def _voxel_color(p: Placement, tag):
     if tag == "glass":
         return color_of(p.id), True
+    if tag and tag.startswith("glass#"):
+        return tag[5:], True
     if tag and tag.startswith("#"):
         return tag, False
     if p.materials:

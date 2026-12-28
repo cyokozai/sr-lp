@@ -54,6 +54,52 @@ class OrientationTest(unittest.TestCase):
         self.assertTrue(all(v[2] < 4 and v[1] < 4 and v[0] == 0 for v in white))
 
 
+def by_material(p):
+    mats = dict(p.materials)
+    out = {}
+    for v, part in vox(p).items():
+        out.setdefault(mats[part].split(":")[1], set()).add(v)
+    return out
+
+
+class FaceDetailTest(unittest.TestCase):
+    # On the x=0 face (outward normal west) a viewer outside has +z on the right and +x is depth.
+    def test_relief_recesses_a_quarter_by_half_a_block(self):
+        p = kit.relief((0, 5, 1), "west", front={"tl": None}, back={"tl": "white_concrete"}, base="black_concrete")
+        m = by_material(p)
+        self.assertEqual(m["white_concrete"], {(x, y, z) for x in range(4, 8) for y in range(4, 8) for z in range(4)})
+        self.assertIn((0, 0, 0), m["black_concrete"])          # front bottom-left is flush
+        self.assertNotIn((0, 7, 0), m["black_concrete"])       # front top-left is open
+
+    def test_face_halves_sets_depth_per_half(self):
+        p = kit.face_halves((0, 2, 1), "west", top="red_concrete", bottom="orange_concrete", top_depth=7)
+        m = by_material(p)
+        self.assertEqual(min(v[0] for v in m["red_concrete"]), 1)      # recessed by 1/8
+        self.assertEqual(min(v[0] for v in m["orange_concrete"]), 0)   # flush
+        self.assertTrue(all(v[1] >= 4 for v in m["red_concrete"]))
+
+    def test_face_sides_left_is_seen_from_outside(self):
+        p = kit.face_sides((0, 2, 1), "west", left="red_concrete", right="orange_concrete", right_depth=6)
+        m = by_material(p)
+        self.assertTrue(all(v[2] < 4 for v in m["red_concrete"]))
+        self.assertEqual(min(v[0] for v in m["orange_concrete"]), 2)
+
+
+class RoofTest(unittest.TestCase):
+    def test_roof_section_rises_to_the_centre_and_is_symmetric(self):
+        g = build_grid(kit.roof(LIV, 0, 0), (1, 8, 5))
+        tops = []
+        for z in range(40):
+            ys = [y for y in range(64) if g.get(4, y, z)]
+            tops.append((max(ys), g.palette[g.get(4, max(ys), z)][0]))
+        heights = [t for t, _ in tops]
+        self.assertEqual(heights, heights[::-1])
+        self.assertEqual(heights[:20], sorted(heights[:20]))
+        self.assertGreaterEqual(heights[20] - heights[0], 6)   # crown at least 3/4 block above the eaves
+        self.assertEqual(tops[0][1], "#E06101")                # eaves (letterboard) in the body colour
+        self.assertEqual(tops[20][1], "#7D7D73")               # crown in the roof colour
+
+
 class TurnTest(unittest.TestCase):
     def _colours(self, placements):
         g = build_grid([p for p in placements if p.id != "create:small_bogey"], (35, 10, 5))

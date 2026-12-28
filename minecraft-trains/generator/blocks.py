@@ -1,8 +1,14 @@
 """Colours, copycat materials and item rules shared by the kit, the renderer and the BOM.
 
-Colours are average texture colours used only for previews. The concrete, terracotta and wool values
-are the commonly quoted texture averages (design research table, source B: memory, not measured);
-the rest are eyeballed. None of them reach a schematic.
+Colours are average texture colours used only for previews. None of them reach a schematic.
+Sources, per group:
+  measured   create:train_door, create:railway_casing, create:andesite_casing: averaged from the 16x16
+             textures in Create mc1.21.1-6.0.10 (src/main/resources/assets/create/textures/block/
+             train_door_bottom.png, railway_casing.png, andesite_casing.png), opaque pixels only.
+             The train door's face regions are in shapes.TRAIN_DOOR_FACE.
+  quoted     concrete, terracotta and wool: the commonly quoted texture averages (design research
+             table, source B: memory, not measured).
+  eyeballed  everything else (glass panes, seats, controls, bogey, lamps, vanilla stone blocks).
 """
 
 from .shapes import SHAPES, kind_of
@@ -33,9 +39,9 @@ COLORS = {
     "blue_stained_glass": "#334CB2",
     "iron_bars": "#8C8C8C", "chain": "#3A3F4A", "lightning_rod": "#C46A4C", "end_rod": "#E8E0D0",
     "lantern": "#E8B858", "soul_lantern": "#7AD0D0", "iron_trapdoor": "#C8C8C8", "smooth_stone_slab": "#9E9E9E",
-    "create:small_bogey": "#454545", "create:controls": "#8A6A43", "create:train_door": "#8C949C",
-    "create:framed_glass_door": "#B5C3C8", "create:andesite_door": "#A3A59A", "create:railway_casing": "#4C5860",
-    "create:andesite_casing": "#A3A59A", "create:brass_casing": "#B8863B",
+    "create:small_bogey": "#454545", "create:controls": "#8A6A43", "create:train_door": "#695B47",
+    "create:framed_glass_door": "#B5C3C8", "create:andesite_door": "#A3A59A", "create:railway_casing": "#6E5C45",
+    "create:andesite_casing": "#6B5D49", "create:brass_casing": "#B8863B",
     "create:white_seat": "#E9ECEC", "create:light_gray_seat": "#8E8E86", "create:gray_seat": "#474F52",
     "create:black_seat": "#1D1D21", "create:red_seat": "#B02E26", "create:blue_seat": "#3C44AA",
     "create:light_blue_seat": "#3AB3DA", "create:green_seat": "#5E7C16", "create:lime_seat": "#80C71F",
@@ -49,6 +55,10 @@ for _c, _hex in (("white", "#FFFFFF"), ("light_gray", "#999999"), ("gray", "#4C4
                  ("lime", "#7FCC19"), ("pink", "#F27FA5"), ("purple", "#7F3FB2"), ("magenta", "#B24CD8")):
     COLORS[f"{_c}_stained_glass_pane"] = _hex
     COLORS[f"{_c}_carpet"] = COLORS.get(f"{_c}_wool", _hex)
+
+
+# Blocks that give off light in the game; the renderer draws them at full brightness, never shadowed.
+EMISSIVE = frozenset({"minecraft:glowstone", "minecraft:sea_lantern"})
 
 
 def color_of(block_id):

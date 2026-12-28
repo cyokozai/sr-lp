@@ -302,18 +302,40 @@ def seat(s):  # SEAT = cuboid(0, 0, 0, 16, 8, 16)
     return [((0, 0, 0, 16, 8, 16), None)]
 
 
+DOOR_BOXES = {"east": (0, 0, 0, 3, 16, 16), "south": (0, 0, 0, 16, 16, 3), "west": (13, 0, 0, 16, 16, 16),
+              "north": (0, 0, 13, 16, 16, 16)}  # vanilla DoorBlock closed boxes, by facing
+
+
 def door(s):
-    """vanilla DoorBlock closed boxes; SlidingDoorBlock uses them while closed and visible. The upper
-    half gets a dark window inset for the preview (texture remembered, not checked)."""
-    b = {"east": (0, 0, 0, 3, 16, 16), "south": (0, 0, 0, 16, 16, 3), "west": (13, 0, 0, 16, 16, 16),
-         "north": (0, 0, 13, 16, 16, 16)}[s["facing"]]
-    out = [(b, None)]
-    if s["half"] == "upper":
-        x0, y0, z0, x1, y1, z1 = b
-        inset = (3, 2, 3, 13, 13, 13)
-        win = tuple(inset[i] if (b[i + 3] - b[i]) == 16 else b[i] for i in range(3)) + \
-            tuple(inset[i + 3] if (b[i + 3] - b[i]) == 16 else b[i + 3] for i in range(3))
-        out.append((win, "#3d4852"))
+    """vanilla DoorBlock closed boxes; Create's SlidingDoorBlock uses them while closed and visible
+    (SlidingDoorBlock.java:95-97). Plain colour, used for the copycat doors."""
+    return [(DOOR_BOXES[s["facing"]], None)]
+
+
+# create:train_door face, read from Create 6.0.10 textures train_door_top.png / train_door_bottom.png
+# (16x16, averaged per region): brass frame #F0CF7B with a dark outer edge, slate panel #32383B, a tall
+# window across the middle with a pale frame #ACD4D9 (34 + 6 transparent pixels).
+TRAIN_DOOR_FACE = {  # (u0, v0, u1, v1) in pixels, snapped to the 2-pixel voxel grid so the pieces tile
+    "lower": [((0, 0, 2, 16), "#8A7444"), ((14, 0, 16, 16), "#8A7444"), ((2, 0, 14, 2), "#8A7444"),
+              ((2, 2, 14, 14), "#32383B"), ((2, 14, 4, 16), "#32383B"), ((12, 14, 14, 16), "#32383B"),
+              ((4, 14, 12, 16), "glass#ACD4D9")],
+    "upper": [((0, 0, 2, 16), "#8A7444"), ((14, 0, 16, 16), "#8A7444"), ((2, 14, 14, 16), "#8A7444"),
+              ((2, 0, 4, 14), "#32383B"), ((12, 0, 14, 14), "#32383B"), ((4, 10, 12, 14), "#32383B"),
+              ((4, 0, 12, 10), "glass#ACD4D9")],
+}
+
+
+def train_door(s):
+    """The door slab of door(), painted with the texture regions of TRAIN_DOOR_FACE (u along the slab,
+    v up). The pattern is symmetric, so hinge and facing need no mirroring."""
+    x0, y0, z0, x1, y1, z1 = DOOR_BOXES[s["facing"]]
+    along_x = (x1 - x0) == 16
+    out = []
+    for (u0, v0, u1, v1), tag in TRAIN_DOOR_FACE[s["half"]]:
+        if along_x:
+            out.append(((u0, v0, z0, u1, v1, z1), tag))
+        else:
+            out.append(((x0, v0, u0, x1, v1, u1), tag))
     return out
 
 
@@ -363,6 +385,18 @@ def fence(s):
         if s[side] == "true":
             out += [((x0, 6, z0, x1, 9, z1), None), ((x0, 12, z0, x1, 15, z1), None)]
     return out
+
+
+def fence_gate(s):
+    """vanilla FenceGateBlock, closed: posts at both ends and two rails, across the facing axis."""
+    if s["open"] == "true":
+        boxes = [((0, 5, 7, 2, 16, 9), None), ((14, 5, 7, 16, 16, 9), None)]
+    else:
+        boxes = [((0, 5, 7, 2, 16, 9), None), ((14, 5, 7, 16, 16, 9), None),
+                 ((2, 6, 7, 14, 9, 9), None), ((2, 12, 7, 14, 15, 9), None)]
+    if s["in_wall"] == "true":
+        boxes = [((x0, y0 - 3, z0, x1, y1 - 3, z1), t) for (x0, y0, z0, x1, y1, z1), t in boxes]
+    return _from_north(boxes, s["facing"])
 
 
 def wall(s):
@@ -481,6 +515,8 @@ SHAPES = {
     "copycats:copycat_wall": _cc(wall, {"up": BOOL, **{k: ("none", "low", "tall") for k in
                                                        ("north", "south", "west", "east")}}),
     "copycats:copycat_fence": _cc(fence, SIDES),
+    "copycats:copycat_fence_gate": _cc(fence_gate, {"facing": HORIZONTAL, "open": BOOL, "in_wall": BOOL},
+                                       {"powered": BOOL}),
     "copycats:copycat_trapdoor": _cc(trapdoor, {"facing": HORIZONTAL, "half": HALVES, "open": BOOL},
                                      {"powered": BOOL, "waterlogged": BOOL}),
     "copycats:copycat_iron_trapdoor": _cc(trapdoor, {"facing": HORIZONTAL, "half": HALVES, "open": BOOL},
@@ -512,7 +548,7 @@ SHAPES = {
     # Create train parts (AllBlocks.java: small_bogey, controls, *_seat, train_door, ...)
     "create:small_bogey": ShapeDef(bogey, {"axis": ("x", "z")}, WL),
     "create:controls": ShapeDef(controls, H4, {"open": BOOL, "waterlogged": BOOL, "virtual": BOOL}),
-    "create:train_door": ShapeDef(door, DOOR_PROPS, {**DOOR_EXTRA, "visible": ("true", "false")}),
+    "create:train_door": ShapeDef(train_door, DOOR_PROPS, {**DOOR_EXTRA, "visible": ("true", "false")}),
     "create:framed_glass_door": ShapeDef(door, DOOR_PROPS, {**DOOR_EXTRA, "visible": ("true", "false")}),
     "create:andesite_door": ShapeDef(door, DOOR_PROPS, {**DOOR_EXTRA, "visible": ("true", "false")}),
     "copycats:copycat_door": _cc(door, DOOR_PROPS, DOOR_EXTRA),

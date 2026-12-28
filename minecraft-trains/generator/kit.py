@@ -14,7 +14,7 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 from .blocks import FORBIDDEN, MATERIALS
-from .shapes import SHAPES, full_state, kind_of, parts_of, states_of, voxels
+from .shapes import BYTE_PARTS, SHAPES, full_state, kind_of, parts_of, states_of, voxels
 
 LENGTH, HEIGHT, WIDTH = 35, 7, 5
 BOGEY_X = (6, 28)
@@ -174,6 +174,72 @@ def stacked(pos, anchor, top, bottom, top_layers=2, bottom_layers=2):
                  facing=anchor, positive_layers=top_layers, negative_layers=bottom_layers)
 
 
+def _viewer_uv(normal, v):
+    """(right, up) position of voxel v on the face with outward `normal`, as seen from outside, plus
+    its depth from that face (0 = at the face)."""
+    right = _RIGHT[normal]
+    r = sum(((v[i] if right[i] > 0 else 7 - v[i]) if right[i] else 0) for i in range(3))
+    n = NORMAL[normal]
+    d = sum(((7 - v[i]) if n[i] > 0 else v[i]) if n[i] else 0 for i in range(3))
+    return r, v[1], d
+
+
+@lru_cache(maxsize=None)
+def _byte_parts(normal):
+    """(front?, quarter) -> copycat_byte property, for the face with outward `normal`."""
+    out = {}
+    for (ex, top, south), prop in BYTE_PARTS.items():
+        v = (ex * 4 + 1, top * 4 + 1, south * 4 + 1)
+        r, u, d = _viewer_uv(normal, v)
+        out[(d < 4, ("t" if u >= 4 else "b") + ("r" if r >= 4 else "l"))] = prop
+    return out
+
+
+def relief(pos, normal, base, front=None, back=None):
+    """copycat_byte as a two-depth face: eight 1/2-block cubes. The front quarters (tl/tr/bl/br as seen
+    from outside) are flush with the face, the back ones half a block deep. Every front quarter is
+    `base` unless `front` names it: a material, or None to leave it open so the back quarter shows as
+    a recess (lamp housings, display windows). Back quarters exist only where `back` names them."""
+    front = {**{q: base for q in ("tl", "tr", "bl", "br")}, **(front or {})}
+    names = _byte_parts(normal)
+    materials = {names[(True, q)]: m for q, m in front.items() if m}
+    materials.update({names[(False, q)]: m for q, m in (back or {}).items() if m})
+    return multi("byte", pos, materials, **{p: p in materials for p in BYTE_PARTS.values()})
+
+
+def octants(pos, materials):
+    """copycat_byte from {(east, top, south): material} with each key 0 or 1, for cells that need a
+    hand-made 1/2-block shape (stepped corners). relief() is the face-relative form."""
+    names = {k: v for k, v in BYTE_PARTS.items()}
+    mats = {names[tuple(int(b) for b in k)]: m for k, m in materials.items()}
+    return multi("byte", pos, mats, **{p: p in mats for p in BYTE_PARTS.values()})
+
+
+def face_halves(pos, normal, top, bottom, top_depth=8, bottom_depth=8):
+    """Top and bottom half of a face, each its own material and depth in 1/8 (8 = flush with the face,
+    7 = set back by 1/8). copycat_stacked_half_layer anchored at the opposite (inner) face."""
+    return stacked(pos, OPPOSITE[normal], top, bottom, top_depth, bottom_depth)
+
+
+@lru_cache(maxsize=None)
+def _side_parts(normal):
+    anchor = OPPOSITE[normal]
+    vox = voxels("copycats:copycat_vertical_half_layer",
+                 {"facing": anchor, "positive_layers": "8", "negative_layers": "8"})
+    pos_r = [(_viewer_uv(normal, v)[0]) for v, t in vox.items() if t == "positive_layers"]
+    return ("positive_layers", "negative_layers") if sum(pos_r) / len(pos_r) < 3.5 else \
+        ("negative_layers", "positive_layers")
+
+
+def face_sides(pos, normal, left, right, left_depth=8, right_depth=8):
+    """Left and right half of a face (as seen from outside), each its own material and depth in 1/8.
+    copycat_vertical_half_layer anchored at the inner face."""
+    lp, rp = _side_parts(normal)
+    depth = {lp: left_depth, rp: right_depth}
+    return multi("vertical_half_layer", pos, {lp: left, rp: right}, facing=OPPOSITE[normal],
+                 positive_layers=depth["positive_layers"], negative_layers=depth["negative_layers"])
+
+
 def pane(pos, glass, along):
     """Glass pane running along axis 'x' or 'z' (arms on both ends)."""
     x = along == "x"
@@ -266,12 +332,14 @@ class Livery:
     band_hi: str = None                       # band in the bottom half of the shoulder, over the windows
     shoulder: str = None                      # sloped shoulder colour (None: body)
     door: str = "create:train_door"
-    door_header: str = "polished_andesite"           # panel above a door, read as the door's top third
+    door_header: str = "gray_concrete"        # panel above a door; gray_concrete is close to the slate
+                                              # panel of create:train_door (#32383B, from its texture)
     glass: str = "minecraft:gray_stained_glass_pane"
+    front_glass: str = "minecraft:black_stained_glass_pane"  # cab windows read dark, as on the real cars
     seat: str = "create:blue_seat"
     ceiling: str = "white_concrete"
     floor: str = "minecraft:light_gray_concrete"
-    lamp: str = "white_concrete"
+    lamp: str = "glowstone"                   # emits light in the game; the preview never shadows it
     tail: str = "red_concrete"
 
     def get(self, key):
@@ -323,20 +391,22 @@ def side_wall(pattern, side, liv):
 
 
 def roof(liv, x0=0, x1=LENGTH - 1):
-    """Shoulders (y=5, z=0 and 4), a three-facet crown (y=6, z=1..3) and the ceiling under it.
-    Section: wall to y=5.5, 1:2 slope to y=6, 1:4 slope to y=6.25, flat top. With band_hi the shoulder
-    becomes a step: band colour in its bottom half, roof colour set back by 1/4 block above."""
+    """Roof over rows y=5..6 for x0..x1 (inclusive). Section, from the side wall inward:
+      y=5, z=0/4: copycat_half_layer. Outer half: the letterboard in the body colour (band_hi when set)
+                  up to y=5.5, its top is the rain gutter line. Inner half: roof colour up to y=6.
+      y=6, z=1/3: copycat_slope_layer (2 layers) rising from y=6 to y=6.5 toward the centre.
+      y=6, z=2:   copycat_layer (4 layers), the flat crown at y=6.5.
+    The smoothed-normal shading in render.py reads this staircase as a rounded roof."""
     out = []
+    eaves = liv.band_hi or liv.get("shoulder")
     for x in range(x0, x1 + 1):
         for side, z in SIDE_Z.items():
-            if liv.band_hi:
-                out.append(stacked((x, 5, z), INWARD[side], liv.roof, liv.band_hi, 6, 8))
-            else:
-                out.append(cc("slope_layer", (x, 5, z), liv.get("shoulder"), facing=INWARD[side],
-                              half="bottom", layers=6))
-        out.append(cc("slope_layer", (x, 6, 1), liv.roof, facing="south", half="bottom", layers=1))
-        out.append(cc("layer", (x, 6, 2), liv.roof, facing="up", layers=1))
-        out.append(cc("slope_layer", (x, 6, 3), liv.roof, facing="north", half="bottom", layers=1))
+            outer, inner = ("negative_layers", "positive_layers") if z == 0 else ("positive_layers", "negative_layers")
+            out.append(multi("half_layer", (x, 5, z), {outer: eaves, inner: liv.roof}, axis="z", half="bottom",
+                             **{outer: 4, inner: 8}))
+        out.append(cc("slope_layer", (x, 6, 1), liv.roof, facing="south", half="bottom", layers=2))
+        out.append(cc("layer", (x, 6, 2), liv.roof, facing="up", layers=4))
+        out.append(cc("slope_layer", (x, 6, 3), liv.roof, facing="north", half="bottom", layers=2))
     return out
 
 
@@ -436,7 +506,7 @@ def front_corners(x, ys, normal, material):
 
 def front_windows(x, ys, zs, liv):
     """Front glass, recessed half a block behind the face (pane in the middle of the cell)."""
-    return [pane((x, y, z), liv.glass, "z") for y in ys for z in zs]
+    return [pane((x, y, z), liv.front_glass, "z") for y in ys for z in zs]
 
 
 def front_skirt(x, liv, normal="west", material=None, layers=2):
@@ -447,16 +517,19 @@ def front_skirt(x, liv, normal="west", material=None, layers=2):
     return out
 
 
-def coupler(x, material="gray_concrete", y=1, z=2):
+def coupler(x, material="gray_concrete", y=0, z=2, normal="west"):
+    """Coupler at the car end: a copycat_beam along the track at mid height of y=0 (about 0.7 m above
+    the rail at 1 block = 0.57 m), with its head as a 1/2-block cube flush with the end face."""
     return [cc("beam", (x, y, z), material, axis="x")]
 
 
 def lower_front(x, liv, normal="west"):
-    """Row y=1 of the face: skirt profile like the sides, coupler in the middle, chamfered corners."""
+    """Row y=1 of the face: skirt profile like the sides (body over a recessed underframe strip),
+    chamfered corners. The coupler goes below it at y=0 (coupler())."""
     inner = OPPOSITE[normal]
-    out = [stacked((x, 1, z), inner, liv.body, liv.underframe, 8, 4) for z in (1, 3)]
+    out = [stacked((x, 1, z), inner, liv.body, liv.underframe, 8, 4) for z in (1, 2, 3)]
     out += front_corners(x, (1,), normal, liv.body)
-    out += coupler(x)
+    out += coupler(x, normal=normal)
     return out
 
 

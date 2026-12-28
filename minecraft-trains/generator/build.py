@@ -70,11 +70,10 @@ def geometry(plan, cars):
     out = {"plan": plan.PLAN["id"], "title": plan.PLAN["title"], "unit": U, "cars": []}
     for i, (name, car) in enumerate(cars.items()):
         g = car_grid(car)
-        top = max(p.pos[1] for p in car) + 1
         out["cars"].append({
             "name": name,
             "label": plan.PLAN["formation"][i],
-            "size": [LENGTH, max(HEIGHT, top), WIDTH],
+            "size": [LENGTH, HEIGHT, WIDTH],  # pantograph boxes may reach above it (y >= 56)
             "origin": [i * PITCH * U, 0, 0],
             "palette": [hx.lower() for hx, _ in g.palette[1:]],
             "glass": [k for k, (_, gl) in enumerate(g.palette[1:]) if gl],
@@ -89,8 +88,10 @@ def write_renders(root, cars, sections=(1, 17)):
     for name, car in cars.items():
         g = car_grid(car)
         views = {
-            "iso_front": render(g, "iso_front", 3),
-            "iso_rear": render(g, "iso_rear", 3),
+            "iso_front": render(g, "iso_front", 4),
+            "iso_rear": render(g, "iso_rear", 4),
+            "end_front_iso": render(g, "iso_front", 10, x_range=(0, 9 * U)),
+            "end_rear_iso": render(g, "iso_rear", 10, x_range=((LENGTH - 9) * U, LENGTH * U)),
             "side_south": render(g, "side_south", 4),
             "side_north": render(g, "side_north", 4),
             "top": render(g, "top", 4),
@@ -105,7 +106,7 @@ def write_renders(root, cars, sections=(1, 17)):
             written.append(path)
         ends = [views["front"], views["rear"]] + [views[f"section_x{sx}"] for sx in sections]
         sheet = stack([views["iso_front"], views["iso_rear"], views["side_south"], views["side_north"],
-                       views["top"], row(ends)])
+                       views["top"], row(ends), row([views["end_front_iso"], views["end_rear_iso"]])])
         path = os.path.join(root, f"{name}_sheet.png")
         sheet.save(path)
         written.append(path)

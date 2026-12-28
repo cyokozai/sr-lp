@@ -102,5 +102,55 @@ class SampleOutputsTest(unittest.TestCase):
                     self.assertEqual(a.read(), b.read())
 
 
+class ThreeCarFormationTest(unittest.TestCase):
+    """A plan with three cars: car3 is car1 turned around, car2 is car1 too (shape does not matter here)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import types
+        from generator.build import build_plan
+        from generator.kit import turn
+        plan = types.SimpleNamespace(
+            PLAN={"id": "trio", "title": "t", "base": "b", "concept": "c", "formation": ["a", "b", "c"]},
+            build=lambda car: turn(sample.build("car1")) if car == "car3" else sample.build("car1"))
+        cls._tmp = tempfile.TemporaryDirectory()
+        cls.out = cls._tmp.name
+        cls.summary, cls.files, cls.pngs = build_plan(plan, cls.out)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls._tmp.cleanup()
+
+    def test_set_schematic_spaces_the_cars_one_block_apart(self):
+        s = read_gzip(os.path.join(self.out, "schematics", "1.21.1", "trio_set.nbt"))
+        self.assertEqual(list(s["size"])[0], 3 * 35 + 2)
+        bogeys = sorted(b["pos"][0] for b in s["blocks"] if s["palette"][b["state"]]["Name"] == "create:small_bogey")
+        self.assertEqual(bogeys, [6, 28, 42, 64, 78, 100])
+        xs = {b["pos"][0] for b in s["blocks"]}
+        self.assertNotIn(35, xs)
+        self.assertNotIn(71, xs)
+        self.assertEqual(len(s["entities"]), 3)  # one super glue box per car
+
+    def test_each_car_and_the_set_are_written(self):
+        names = sorted(os.listdir(os.path.join(self.out, "schematics", "1.21.1")))
+        self.assertEqual(names, ["trio_car1.nbt", "trio_car2.nbt", "trio_car3.nbt", "trio_set.nbt"])
+
+    def test_geometry_origins_follow_the_formation(self):
+        with open(os.path.join(self.out, "geometry", "trio.json"), encoding="utf-8") as f:
+            geo = json.load(f)
+        self.assertEqual([c["origin"] for c in geo["cars"]], [[0, 0, 0], [288, 0, 0], [576, 0, 0]])
+        self.assertTrue(all(c["size"] == [35, 7, 5] for c in geo["cars"]))
+
+    def test_formation_renders_exist(self):
+        names = os.listdir(os.path.join(self.out, "renders", "trio"))
+        self.assertIn("set_iso_front.png", names)
+        self.assertIn("car3_sheet.png", names)
+
+    def test_bom_counts_the_whole_set(self):
+        self.assertEqual(self.summary["set"]["blocks_total"],
+                         sum(self.summary[c]["blocks_total"] for c in ("car1", "car2", "car3")))
+        self.assertGreater(self.summary["set"]["shulker_boxes"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -51,6 +51,27 @@ class RenderTest(unittest.TestCase):
         c = px(w // 2, h // 2)
         self.assertTrue(60 < c[0] < 220, c)  # neither the white glass nor the black block alone
 
+    def test_two_windows_in_line_tint_twice(self):
+        # looking through both side windows of a car must read darker than through one pane
+        one = build_grid([place((0, 0, 0), "minecraft:gray_stained_glass")], (1, 1, 3))
+        two = build_grid([place((0, 0, 0), "minecraft:gray_stained_glass"),
+                          place((0, 0, 2), "minecraft:gray_stained_glass")], (1, 1, 3))
+        lum = []
+        for g in (one, two):
+            w, h, px = decode(render(g, "side_south", 6, ticks=False).png())
+            lum.append(sum(px(w // 2, h // 2)))
+        self.assertLess(lum[1] + 40, lum[0], lum)
+
+    def test_lamp_material_is_not_shadowed(self):
+        # glowstone and sea lanterns light themselves in the game; a lamp deep in a housing stays bright
+        def lamp_brightness(material):
+            g = build_grid([cc("layer", (0, 0, 0), material, facing="south", layers=1),
+                            cc("block", (0, 1, 0), "black_concrete")], (1, 2, 1))
+            w, h, px = decode(render(g, "side_south", 8, ticks=False).png())
+            return px(w // 2, int(h * 0.75))
+        lamp = lamp_brightness("glowstone")
+        self.assertGreater(sum(lamp), 560, lamp)   # glowstone #FBDA74 is 589 at full brightness
+
     def test_isometric_view_shows_three_face_shades(self):
         g = build_grid([cc("block", (0, 0, 0), "white_concrete")], (1, 1, 1))
         w, h, px = decode(render(g, "iso_front", 12).png())

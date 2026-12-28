@@ -15,7 +15,10 @@ import math
 import struct
 import zlib
 
+from .blocks import EMISSIVE, color_of
 from .voxel import U
+
+EMISSIVE_RGB = frozenset(color_of(b).upper() for b in EMISSIVE)
 
 BG = (242, 242, 240)
 TICK = (150, 150, 150)
@@ -26,7 +29,10 @@ SKY = (196, 212, 228)      # reflected in glass
 LIGHT = (-0.35, 0.75, 0.55)  # (right, up, towards viewer) in camera terms
 AMBIENT = 0.36
 EXPOSURE = 1.32
-SHADOW_STEPS = 40          # half-voxel steps along the light ray (20 voxels = 2.5 blocks)
+SHADOW_STEPS = 16          # half-voxel steps along the light ray (8 voxels = 1 block): only nearby
+                           # overhangs cast, so recesses read without hiding what is in them
+SHADOW = 0.45              # light left in a shadow. Minecraft has no cast shadows, only soft corner
+                           # darkening, so the preview keeps shadows light: a readability aid.
 NORMAL_BLEND = 0.0         # share of the face's own normal in the shading normal (0: fully smoothed)
 
 
@@ -149,16 +155,20 @@ def _masks(e1s, e2s, sub=4, grow=0.35):
     return out
 
 
-def render(grid, view, scale=3, section_x=None, ticks=True):
-    """Render grid from a named view. view 'section' cuts at voxel x=section_x and looks from -x."""
+def render(grid, view, scale=3, section_x=None, ticks=True, x_range=None):
+    """Render grid from a named view. view 'section' cuts at voxel x=section_x and looks from -x.
+    x_range (voxels, end exclusive) keeps only that slice of the car, for close-ups of one end."""
     c, right, up = camera((-1, 0, 0) if view == "section" else VIEWS[view])
     axis_view = view in AXIS_VIEWS
-    occ = [(x, y, z, ci) for x, y, z, ci in grid.occupied() if section_x is None or x >= section_x]
+    occ = [(x, y, z, ci) for x, y, z, ci in grid.occupied() if (section_x is None or x >= section_x)
+           and (x_range is None or x_range[0] <= x < x_range[1])]
     if not occ:
         return Image(8, 8)
 
     def solid_at(x, y, z):
         if section_x is not None and x < section_x:
+            return 0
+        if x_range is not None and not x_range[0] <= x < x_range[1]:
             return 0
         return grid.get(x, y, z)
 
@@ -179,8 +189,8 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
     zbuf = [-1e18] * n
     col = [None] * n
     nid = [0] * n
-    gz = [-1e18] * n
-    gcol = [None] * n
+    gz = [-1e18] * n       # nearest glass depth (for outlines)
+    glass_layers = {}      # pixel -> {face plane: (depth, rgb)} of every glass face in line
 
     visible = [nv for nv in NORMALS if sum(a * b for a, b in zip(nv, c)) > 1e-6]
     faces = {}
@@ -194,8 +204,9 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
     dmax = max(sum((p[i] + 0.5) * c[i] for i in range(3)) for p in corners)
     sub = 1 if axis_view else 4
     palette = [None] + [(_hex(hx), gl) for hx, gl in grid.palette[1:]]
+    glow = {i for i, e in enumerate(grid.palette) if e and e[0].upper() in EMISSIVE_RGB}
     light = _norm(tuple(LIGHT[0] * right[i] + LIGHT[1] * up[i] + LIGHT[2] * c[i] for i in range(3)))
-    lit = _Lighting(grid, palette, section_x, light)
+    lit = _Lighting(grid, palette, section_x, light, x_range)
     normals = []      # per-pixel shading normal ids index into this list
     normal_id = {}
 
@@ -212,6 +223,7 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
                 continue
             o, masks = faces[nv]
             fx, fy, fz = x + o[0], y + o[1], z + o[2]
+            plane = (nv, fx if nv[0] else fy if nv[1] else fz)
             cu, cv = proj((fx, fy, fz))
             cu -= u0
             cv -= v0
@@ -225,8 +237,8 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
                      + (z + 0.5 + nv[2] * 0.5) * c[2])
             shade, sn = lit.shade(x, y, z, nv, glass)
             if axis_view:
-                shade *= max(0.6, 1.0 - 0.012 * (dmax - depth))
-            rgb = _scale(base, shade * EXPOSURE)
+                shade *= max(0.75, 1.0 - 0.006 * (dmax - depth))
+            rgb = _scale(base, shade * EXPOSURE) if ci not in glow else base
             if glass:
                 rgb = _mix(rgb, SKY, 0.2)
             nkey = tuple(round(a, 1) for a in sn)
@@ -241,7 +253,9 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
                     if glass:
                         if depth > gz[j]:
                             gz[j] = depth
-                            gcol[j] = rgb
+                        # one entry per face plane, so faces that overlap by the anti-gap growth
+                        # of the splat do not tint the same pane twice
+                        glass_layers.setdefault(j, {})[plane] = (depth, rgb)
                     elif depth > zbuf[j]:
                         zbuf[j] = depth
                         col[j] = rgb
@@ -250,8 +264,9 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
     px = img.px
     for j in range(n):
         rgb = col[j]
-        if gcol[j] is not None and gz[j] > zbuf[j]:
-            rgb = _mix(rgb or BG, gcol[j], GLASS_ALPHA)
+        for depth, grgb in sorted(glass_layers[j].values()) if j in glass_layers else ():
+            if depth > zbuf[j]:
+                rgb = _mix(rgb or BG, grgb, GLASS_ALPHA)
         if rgb is not None:
             px[j * 3:j * 3 + 3] = bytes(rgb)
     # outlines: silhouette, depth steps and turns of the surface (not the steps of a voxel staircase)
@@ -259,7 +274,7 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
     for py in range(h):
         for pxx in range(w):
             j = py * w + pxx
-            if col[j] is None and gcol[j] is None:
+            if col[j] is None and j not in glass_layers:
                 continue
             edge = 0.0
             for dj in (1, w, -1, -w):
@@ -268,7 +283,7 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
                     continue
                 d1 = zbuf[j] if col[j] is not None else gz[j]
                 d2 = zbuf[k2] if col[k2] is not None else gz[k2]
-                if col[k2] is None and gcol[k2] is None:
+                if col[k2] is None and k2 not in glass_layers:
                     edge = 0.8  # silhouette
                     break
                 if d2 - d1 > jump:
@@ -288,7 +303,7 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
 class _Lighting:
     """Shading of voxel faces: smoothed normal, shadow ray toward the light, ambient occlusion."""
 
-    def __init__(self, grid, palette, section_x, light):
+    def __init__(self, grid, palette, section_x, light, x_range=None):
         self.g = grid
         self.light = light
         sx, sy, sz = grid.sx, grid.sy, grid.sz
@@ -296,7 +311,8 @@ class _Lighting:
         cut = section_x if section_x is not None else -1
         for i, ci in enumerate(grid.cells):
             if ci and not palette[ci][1]:
-                if cut >= 0 and i // (sy * sz) < cut:
+                x = i // (sy * sz)
+                if (cut >= 0 and x < cut) or (x_range is not None and not x_range[0] <= x < x_range[1]):
                     continue
                 solid[i] = 1
         self.solid = solid
@@ -336,8 +352,8 @@ class _Lighting:
             n = _norm(tuple(NORMAL_BLEND * a + (1 - NORMAL_BLEND) * b for a, b in zip(nv, sn)))
         L = self.light
         diff = max(0.0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2])
-        if diff > 0 and not glass:
-            diff *= self.transmit(x, y, z, nv)
+        if diff > 0:
+            diff *= self.transmit(x, y, z, nv)  # glass too: the frame's shadow shows the recess
         ao = 1.0
         if not glass:
             ox, oy, oz = x + nv[0], y + nv[1], z + nv[2]
@@ -353,7 +369,7 @@ class _Lighting:
         return (AMBIENT + (1 - AMBIENT) * diff) * ao, n
 
     def transmit(self, x, y, z, nv):
-        """1 when the light reaches the face, 0 when a solid voxel is in the way."""
+        """1 when the light reaches the face, SHADOW when a solid voxel is in the way."""
         L = self.light
         px, py, pz = x + 0.5 + nv[0] * 0.55, y + 0.5 + nv[1] * 0.55, z + 0.5 + nv[2] * 0.55
         sx, sy, sz = self.dims
@@ -364,7 +380,7 @@ class _Lighting:
             if not (0 <= qx < sx and 0 <= qy < sy and 0 <= qz < sz):
                 return 1.0
             if (qx, qy, qz) != (x, y, z) and solid[(qx * sy + qy) * sz + qz]:
-                return 0.0
+                return SHADOW
         return 1.0
 
 
