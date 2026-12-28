@@ -57,6 +57,30 @@ class RenderTest(unittest.TestCase):
         shades = {px(x, y) for x in range(w) for y in range(h)}
         self.assertGreaterEqual(len(shades), 4)  # background, three faces (plus outline)
 
+    def test_overhang_casts_a_shadow_into_a_recess(self):
+        # two recessed back plates (layer against the north face, seen from +z); only the left one has
+        # a block sticking out above it. The light comes from the upper left, so the left plate is darker.
+        parts = [cc("layer", (x, 0, 0), "white_concrete", facing="south", layers=1) for x in (0, 2)]
+        parts.append(cc("block", (0, 1, 0), "white_concrete"))
+        g = build_grid(parts, (3, 2, 1))
+        w, h, px = decode(render(g, "side_south", 8, ticks=False).png())
+        shaded = px(int(w * 0.25), int(h * 0.8))
+        open_ = px(int(w * 0.85), int(h * 0.8))
+        self.assertLess(sum(shaded) + 60, sum(open_), (shaded, open_))
+
+    def test_slope_shades_smoothly_without_stripes(self):
+        # a 45-degree slope is a voxel staircase of up and side faces; shading by face direction alone
+        # paints it in alternating stripes. Walk down the middle of the sloped surface and count how
+        # often the brightness turns from rising to falling.
+        g = build_grid([cc("slope", (0, 0, 0), "white_concrete", facing="north", half="bottom")], (1, 1, 1))
+        w, h, px = decode(render(g, "iso_front", 24, ticks=False).png())
+        col = [sum(px(w // 2, y)) for y in range(h)]
+        inside = [v for v in col if v != sum((242, 242, 240))]
+        inside = inside[len(inside) // 5:len(inside) // 2]  # the sloped surface, away from its edges
+        steps = [b - a for a, b in zip(inside, inside[1:]) if abs(b - a) > 12]
+        turns = sum(1 for a, b in zip(steps, steps[1:]) if (a > 0) != (b > 0))
+        self.assertLessEqual(turns, 1, steps)
+
 
 if __name__ == "__main__":
     unittest.main()

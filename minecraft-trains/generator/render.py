@@ -2,8 +2,13 @@
 
 Every view is an orthographic projection with a camera direction. Exposed voxel faces are splatted
 into a depth buffer; glass is drawn in a second pass and blended over what is behind it; edges are
-outlined where depth jumps or the face direction changes. Axis views darken with depth so recesses
-(windows, doors) read; the isometric views shade by face direction instead.
+outlined at the silhouette, where depth jumps and where the surface turns.
+
+Lighting is what makes 1/8-block detail readable. A light from the viewer's upper left (fixed to the
+camera, so every view is lit the same way) shades each face by a smoothed surface normal, so a voxel
+staircase reads as one slope and a rounded roof reads as round. Each face also casts a shadow ray
+toward the light: recesses under an overhang (a window under the letterboard, a door under its header)
+go dark. Faces next to other solids get a little ambient occlusion. Axis views also darken with depth.
 """
 
 import math
@@ -16,7 +21,13 @@ BG = (242, 242, 240)
 TICK = (150, 150, 150)
 EDGE = (25, 25, 28)
 SHADE = {(0, 1, 0): 1.0, (0, -1, 0): 0.5, (1, 0, 0): 0.78, (-1, 0, 0): 0.78, (0, 0, 1): 0.9, (0, 0, -1): 0.9}
-GLASS_ALPHA = 0.62
+GLASS_ALPHA = 0.55
+SKY = (196, 212, 228)      # reflected in glass
+LIGHT = (-0.35, 0.75, 0.55)  # (right, up, towards viewer) in camera terms
+AMBIENT = 0.36
+EXPOSURE = 1.32
+SHADOW_STEPS = 40          # half-voxel steps along the light ray (20 voxels = 2.5 blocks)
+NORMAL_BLEND = 0.0         # share of the face's own normal in the shading normal (0: fully smoothed)
 
 
 def _norm(v):
@@ -183,10 +194,14 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
     dmax = max(sum((p[i] + 0.5) * c[i] for i in range(3)) for p in corners)
     sub = 1 if axis_view else 4
     palette = [None] + [(_hex(hx), gl) for hx, gl in grid.palette[1:]]
+    light = _norm(tuple(LIGHT[0] * right[i] + LIGHT[1] * up[i] + LIGHT[2] * c[i] for i in range(3)))
+    lit = _Lighting(grid, palette, section_x, light)
+    normals = []      # per-pixel shading normal ids index into this list
+    normal_id = {}
 
     for x, y, z, ci in occ:
         base, glass = palette[ci]
-        for k, nv in enumerate(visible):
+        for nv in visible:
             if nv not in faces:
                 continue
             nb = solid_at(x + nv[0], y + nv[1], z + nv[2])
@@ -208,11 +223,17 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
                 key = (min(sub - 1, int((cu - iu) * sub)), min(sub - 1, int((cv - iv) * sub)))
             depth = ((x + 0.5 + nv[0] * 0.5) * c[0] + (y + 0.5 + nv[1] * 0.5) * c[1]
                      + (z + 0.5 + nv[2] * 0.5) * c[2])
+            shade, sn = lit.shade(x, y, z, nv, glass)
             if axis_view:
-                shade = max(0.5, 1.0 - 0.03 * (dmax - depth))
-            else:
-                shade = SHADE[nv]
-            rgb = _scale(base, shade)
+                shade *= max(0.6, 1.0 - 0.012 * (dmax - depth))
+            rgb = _scale(base, shade * EXPOSURE)
+            if glass:
+                rgb = _mix(rgb, SKY, 0.2)
+            nkey = tuple(round(a, 1) for a in sn)
+            if nkey not in normal_id:
+                normal_id[nkey] = len(normals) + 1
+                normals.append(sn)
+            k = normal_id[nkey]
             for du, dv in masks[key]:
                 px, py = iu + du, iv + dv
                 if 0 <= px < w and 0 <= py < h:
@@ -224,7 +245,7 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
                     elif depth > zbuf[j]:
                         zbuf[j] = depth
                         col[j] = rgb
-                        nid[j] = k + 1
+                        nid[j] = k
 
     px = img.px
     for j in range(n):
@@ -233,7 +254,7 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
             rgb = _mix(rgb or BG, gcol[j], GLASS_ALPHA)
         if rgb is not None:
             px[j * 3:j * 3 + 3] = bytes(rgb)
-    # outlines: silhouette, depth steps and changes of face direction
+    # outlines: silhouette, depth steps and turns of the surface (not the steps of a voxel staircase)
     jump = 1.05 if axis_view else 2.5
     for py in range(h):
         for pxx in range(w):
@@ -253,13 +274,98 @@ def render(grid, view, scale=3, section_x=None, ticks=True):
                 if d2 - d1 > jump:
                     edge = max(edge, 0.7)  # step in depth: a recess or an overhang
                 elif col[j] is not None and nid[k2] and nid[k2] != nid[j] and d2 >= d1:
-                    edge = max(edge, 0.25)  # fold between faces of different direction
+                    a_, b_ = normals[nid[j] - 1], normals[nid[k2] - 1]
+                    if sum(p * q for p, q in zip(a_, b_)) < 0.85:
+                        edge = max(edge, 0.3)  # the surface turns
             if edge:
                 cur = img.get(pxx, py)
                 img.set(pxx, py, _mix(cur, EDGE, edge))
     if ticks and axis_view:
         _ticks(img, right, up, lo, hi, scale, u0, v0)
     return img
+
+
+class _Lighting:
+    """Shading of voxel faces: smoothed normal, shadow ray toward the light, ambient occlusion."""
+
+    def __init__(self, grid, palette, section_x, light):
+        self.g = grid
+        self.light = light
+        sx, sy, sz = grid.sx, grid.sy, grid.sz
+        solid = bytearray(len(grid.cells))
+        cut = section_x if section_x is not None else -1
+        for i, ci in enumerate(grid.cells):
+            if ci and not palette[ci][1]:
+                if cut >= 0 and i // (sy * sz) < cut:
+                    continue
+                solid[i] = 1
+        self.solid = solid
+        self.dims = (sx, sy, sz)
+        self._normals = {}
+
+    def at(self, x, y, z):
+        sx, sy, sz = self.dims
+        if 0 <= x < sx and 0 <= y < sy and 0 <= z < sz:
+            return self.solid[(x * sy + y) * sz + z]
+        return 0
+
+    def smooth_normal(self, x, y, z):
+        key = (x, y, z)
+        n = self._normals.get(key)
+        if n is None:
+            gx = gy = gz = 0
+            at = self.at
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    for dz in (-1, 0, 1):
+                        if (dx or dy or dz) and at(x + dx, y + dy, z + dz):
+                            gx += dx
+                            gy += dy
+                            gz += dz
+            m = math.sqrt(gx * gx + gy * gy + gz * gz)
+            n = (-gx / m, -gy / m, -gz / m) if m > 1e-6 else None
+            self._normals[key] = n
+        return n
+
+    def shade(self, x, y, z, nv, glass):
+        """(brightness 0..1, shading normal) of the face of voxel (x, y, z) with outward normal nv."""
+        sn = None if glass else self.smooth_normal(x, y, z)
+        if sn is None or sum(a * b for a, b in zip(sn, nv)) <= 0.0:
+            n = nv
+        else:
+            n = _norm(tuple(NORMAL_BLEND * a + (1 - NORMAL_BLEND) * b for a, b in zip(nv, sn)))
+        L = self.light
+        diff = max(0.0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2])
+        if diff > 0 and not glass:
+            diff *= self.transmit(x, y, z, nv)
+        ao = 1.0
+        if not glass:
+            ox, oy, oz = x + nv[0], y + nv[1], z + nv[2]
+            axis = [i for i in range(3) if nv[i]][0]
+            count = 0
+            for a in (-1, 0, 1):
+                for b in (-1, 0, 1):
+                    if a or b:
+                        d = [a, b]
+                        d.insert(axis, 0)
+                        count += self.at(ox + d[0], oy + d[1], oz + d[2])
+            ao = 1.0 - 0.045 * count
+        return (AMBIENT + (1 - AMBIENT) * diff) * ao, n
+
+    def transmit(self, x, y, z, nv):
+        """1 when the light reaches the face, 0 when a solid voxel is in the way."""
+        L = self.light
+        px, py, pz = x + 0.5 + nv[0] * 0.55, y + 0.5 + nv[1] * 0.55, z + 0.5 + nv[2] * 0.55
+        sx, sy, sz = self.dims
+        solid = self.solid
+        for i in range(1, SHADOW_STEPS + 1):
+            t = i * 0.5
+            qx, qy, qz = math.floor(px + L[0] * t), math.floor(py + L[1] * t), math.floor(pz + L[2] * t)
+            if not (0 <= qx < sx and 0 <= qy < sy and 0 <= qz < sz):
+                return 1.0
+            if (qx, qy, qz) != (x, y, z) and solid[(qx * sy + qy) * sz + qz]:
+                return 0.0
+        return 1.0
 
 
 def _ticks(img, right, up, lo, hi, scale, u0, v0):
