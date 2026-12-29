@@ -551,9 +551,10 @@ def ac_unit(x0, x1, material="iron_block", grille="light_gray_concrete"):
     return out
 
 
-def ventilator(x, z, material="light_gray_concrete"):
-    """Small roof ventilator (box, half a block high) replacing the crown cell."""
-    return [cc("layer", (x, 6, z), material, facing="up", layers=4)]
+def ventilator(x, z=2, material="light_gray_concrete"):
+    """Small roof ventilator replacing the crown cell (x, 6, z): a box from the roof to y=6.875, which
+    stands 3/8 block above the crown at the centre."""
+    return [cc("layer", (x, 6, z), material, facing="up", layers=7)]
 
 
 def panto_base(x0, x1, material="gray_concrete"):
@@ -561,15 +562,15 @@ def panto_base(x0, x1, material="gray_concrete"):
 
 
 def pantograph(x, shoe="minecraft:iron_trapdoor"):
-    """Lowered diamond pantograph over the base: lattice frames at y=7 (z=1 and z=3, x-1..x+1) and the
-    collector shoe across the car at y=8."""
+    """Lowered diamond pantograph over panto_base(): one row of cells at y=7 only (about 0.5 m above the
+    roof, as a lowered PS16 / PS21). The lattice frames are iron bars at x-1 and x+1 (z=1 and z=3), and
+    the collector shoe is a row of iron trapdoors in the top half of y=7 across the car at x."""
     out = []
     for z in (1, 3):
-        for dx in (-1, 0, 1):
-            out.append(place((x + dx, 7, z), "minecraft:iron_bars", east=dx < 1, west=dx > -1,
+        for dx in (-1, 1):
+            out.append(place((x + dx, 7, z), "minecraft:iron_bars", east=dx < 0, west=dx > 0,
                              north=False, south=False))
-    out.append(place((x, 7, 2), "minecraft:lightning_rod", facing="up"))
-    out += [place((x, 8, z), shoe, facing="north", half="bottom", open=False) for z in (1, 2, 3)]
+    out += [place((x, 7, z), shoe, facing="north", half="top", open=False) for z in (1, 2, 3)]
     return out
 
 

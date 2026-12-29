@@ -363,7 +363,8 @@ def pane(s):
 
 
 def bars(s):
-    return [(b, None) for b, _ in pane(s)]
+    """Iron bars: the pane shape, drawn see-through (the game draws a lattice)."""
+    return [(b, "glass#8C8C8C") for b, _ in pane(s)]
 
 
 def stairs(s):
@@ -511,7 +512,7 @@ SHAPES = {
     "copycats:copycat_stairs": _cc(stairs, {"facing": HORIZONTAL, "half": HALVES, "shape": (
         "straight", "inner_left", "inner_right", "outer_left", "outer_right")}),
     "copycats:copycat_flat_pane": _cc(flat_pane, {"axis": AXES}),
-    "copycats:copycat_pane": _cc(bars, SIDES),
+    "copycats:copycat_pane": _cc(lambda st: [(b, None) for b, _ in pane(st)], SIDES),
     "copycats:copycat_wall": _cc(wall, {"up": BOOL, **{k: ("none", "low", "tall") for k in
                                                        ("north", "south", "west", "east")}}),
     "copycats:copycat_fence": _cc(fence, SIDES),
