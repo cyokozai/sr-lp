@@ -8,7 +8,11 @@ const WIDTHS = [320, 375, 768, 1280];
 const SHU = [200, 16, 46]; // 朱 #C8102E
 const ASAHI = [242, 201, 76]; // 朝日の黄 #F2C94C
 const FICTION_NOTE = "芝山旅客鉄道は架空の鉄道会社です。実在の団体・路線とは関係ありません。";
-const OPERATION_TEXT = "遠新線・博新線は、平常どおり運転しています。";
+const OPERATION_TEXT = "現在、遠新線・博新線は、平常どおり運転しております。";
+const PLACEHOLDER_ALT = "差し替え用の仮の絵";
+const COPYRIGHT = "© 2026 SHIBAYAMA RAILWAY";
+// 作り手側の言葉。実在の鉄道会社のサイトには出ない
+const MAKER_WORDS = ["ブランドガイド", "見本", "色覚", "紋章は", "駅名標は", "細帯を重ね"];
 const NAV_ITEMS = ["電車と駅のご案内", "沿線情報", "会社情報", "お問い合わせ"];
 // リンク先が無いので href を持たせず「準備中」と書く項目
 const PENDING_ITEMS = ["列車走行位置", "遅延証明書", "採用情報", "時刻表", "運賃", "路線図", "きっぷ", "ご利用案内", "個人情報保護方針", "ご利用にあたって", "サイトマップ"];
@@ -38,7 +42,7 @@ async function open(browser, { width = 1280, js = true, scale = 1, reducedMotion
   if (clock) {
     // 読み込みの間は時間を流し、ここで止める。読み込みにかかった時間は 8 秒より短い
     const now = await page.evaluate(() => Date.now());
-    await page.clock.pauseAt(now + 1);
+    await page.clock.pauseAt(now + 500); // 1ms 先だと pauseAt が届く前に時計が追い越すことがある
   }
   return { context, page, response, problems };
 }
@@ -83,6 +87,18 @@ async function currentSlide(page) {
   const states = await slides(page).evaluateAll((ss) => ss.map((s) => s.getAttribute("aria-hidden") !== "true" && !s.inert));
   const shown = states.flatMap((on, i) => (on ? [i + 1] : []));
   assert(shown.length === 1, `見えているスライドが 1 枚ではない: ${shown.join(",") || "なし"}`);
+  // 属性は JS が書くので、それだけでは送ったことにならない。表示域に実際に出ている 1 枚と合っているかを見る。
+  // 送りのアニメーションは偽の時計の外で動くので、終わるのを待つ
+  await page.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished.catch(() => {}))));
+  const view = await carousel(page).locator("[data-carousel-viewport]").boundingBox();
+  const n = await slides(page).count();
+  const onScreen = [];
+  for (let i = 0; i < n; i++) {
+    const b = await slides(page).nth(i).boundingBox();
+    const overlap = b ? Math.min(b.x + b.width, view.x + view.width) - Math.max(b.x, view.x) : 0;
+    if (overlap > view.width / 2) onScreen.push(i + 1);
+  }
+  assert(onScreen.length === 1 && onScreen[0] === shown[0], `見えている位置のスライド（${onScreen.join(",") || "なし"}）が aria の示す ${shown[0]} 枚目と違う`);
   return shown[0];
 }
 const liveValue = (page) => carousel(page).locator("[aria-live]").first().getAttribute("aria-live");
@@ -135,6 +151,9 @@ const checks = {
       const href = await links.nth(i).getAttribute("href");
       assert(href?.startsWith("#") && (await page.locator(href).count()) === 1, `主ナビのリンク先 ${href} が無い`);
     }
+    // 準備中だけが並ぶ近道ではなく、中身のある駅情報へ向ける
+    const guideHref = await links.filter({ hasText: "電車と駅のご案内" }).getAttribute("href");
+    assert(guideHref === "#stations", `「電車と駅のご案内」の行き先が駅情報ではない: ${guideHref}`);
     await context.close();
   },
 
@@ -171,6 +190,12 @@ const checks = {
   async carouselStructure(browser, prepare) {
     const { context, page } = await open(browser, { prepare });
     assert((await carousel(page).count()) === 1, "aria-roledescription=carousel の要素が無い");
+    assert((await page.getByRole("region", { name: "ピックアップ" }).and(carousel(page)).count()) === 1, "カルーセルの根元の role が region ではない（aria-roledescription を付けられない）");
+    // 一覧の役割を持つ要素は、子に listitem を持つ（li に role=group を付けると一覧が空になる）
+    const lists = carousel(page).getByRole("list");
+    for (let i = 0; i < (await lists.count()); i++) {
+      assert((await lists.nth(i).getByRole("listitem").count()) > 0, "カルーセルの中に listitem を持たない一覧がある");
+    }
     const n = await slides(page).count();
     assert(n === SLIDE_COUNT, `スライドが ${n} 枚（${SLIDE_COUNT} 枚のはず）`);
     for (let i = 0; i < n; i++) {
@@ -199,6 +224,9 @@ const checks = {
       assert(info.rendering === "pixelated", `${i + 1} 枚目の絵が pixelated ではない: ${info.rendering}`);
       assert(info.w === 192 && info.h === 108, `${i + 1} 枚目の絵が 192×108 ではない: ${info.w}×${info.h}（${info.src}）`);
       assert((await s.getByText("写真準備中").count()) === 1, `${i + 1} 枚目に「写真準備中」の札が無い`);
+      // 仮の絵に、ガイドに無い沿線の性格を書かない
+      const alt = await img.getAttribute("alt");
+      assert(alt === PLACEHOLDER_ALT, `${i + 1} 枚目の絵の alt が「${PLACEHOLDER_ALT}」ではない: ${alt}`);
     }
     assert(await slides(page).first().getByText("写真準備中").isVisible(), "1 枚目の「写真準備中」の札が見えない");
     await context.close();
@@ -221,7 +249,18 @@ const checks = {
     assert((await currentSlide(page)) === 2, "8 秒たっても 2 枚目に送られない");
     // 手で送ると 8 秒を数え直し、aria-live は polite になる
     await page.clock.runFor(INTERVAL - 2000);
-    await carousel(page).getByRole("button", { name: "次のスライド" }).click();
+    // 読み上げは aria-live の値が先に polite になっていないと届かない。属性の書き換えの順を記録する
+    await carousel(page).evaluate((root) => {
+      window.__mutations = [];
+      new MutationObserver((ms) => ms.forEach((m) => window.__mutations.push(m.attributeName))).observe(root, { attributes: true, subtree: true, attributeFilter: ["aria-live", "aria-hidden", "inert"] });
+    });
+    // フォーカスやマウスの乗りで先に polite になるのを避けるため、フォーカスを伴わない click() で送る
+    // （音声操作などの支援技術はフォーカスを動かさずに押すことがある）
+    await carousel(page).getByRole("button", { name: "次のスライド" }).evaluate((btn) => btn.click());
+    const order = await page.evaluate(() => window.__mutations);
+    const liveAt = order.indexOf("aria-live");
+    const slideAt = order.findIndex((a) => a !== "aria-live");
+    assert(liveAt !== -1 && liveAt < slideAt, `手で送ったとき aria-live がスライドより後に書き換わる: ${order.join(",")}`);
     await leaveCarousel(page);
     assert((await currentSlide(page)) === 3, "次へで 3 枚目に送られない");
     assert((await liveValue(page)) === "polite", `手で送ったあとの aria-live が polite ではない: ${await liveValue(page)}`);
@@ -249,7 +288,7 @@ const checks = {
     await page.keyboard.press("ArrowLeft");
     assert((await currentSlide(page)) === 2, "左キーで戻らない");
     // スワイプ: 横に 40px 以上かつ縦より大きいときだけ送る
-    const box = await c.locator("img").first().boundingBox();
+    const box = await c.locator("[data-carousel-viewport]").boundingBox(); // 1 枚目の絵は送ったあと表示域の外にある
     const y = box.y + box.height / 2;
     const drag = async (dx, dy) => {
       await page.mouse.move(box.x + box.width / 2, y);
@@ -342,6 +381,19 @@ const checks = {
       assert(found.every((f) => !f.link), `「${name}」がリンクになっている（href がある）`);
       assert(found.every((f) => f.pending), `「${name}」に「準備中」と書いていない`);
     }
+    // 準備中の近道・チップは押せるように見せない（影や上の色線を付けない）
+    const pressable = await page.evaluate((names) => {
+      const out = [];
+      for (const el of document.querySelectorAll("body *")) {
+        const name = [...el.childNodes].find((n) => n.nodeType === 3 && names.includes(n.textContent.trim()))?.textContent.trim();
+        const box = name && el.closest(".chip, li");
+        if (!box) continue;
+        const s = getComputedStyle(box);
+        if (s.boxShadow !== "none" || s.borderTopWidth !== s.borderBottomWidth || s.borderTopColor !== s.borderBottomColor || s.cursor === "pointer") out.push(name);
+      }
+      return out;
+    }, PENDING_ITEMS);
+    assert(pressable.length === 0, `準備中なのに押せるように見える: ${pressable.join("・")}`);
     // リンクはページ内の #id とトップへの ./ だけ。行き先の無い外のリンクを作らない
     const hrefs = await page.$$eval("a[href]", (as) => as.map((a) => a.getAttribute("href")));
     const bad = hrefs.filter((h) => !(h === "./" || (h.startsWith("#") && h.length > 1)));
@@ -477,11 +529,60 @@ const checks = {
     }
   },
 
+  async yamaDotPrints(browser, prepare) {
+    // 丸は背景で描くので、印刷の既定（背景を省く）では消える。両方のロゴで exact にする
+    const { context, page } = await open(browser, { prepare });
+    await page.emulateMedia({ media: "print" });
+    const values = await page.$$eval(".logo-yama", (els) => els.map((el) => {
+      const s = getComputedStyle(el);
+      return s.printColorAdjust || s.webkitPrintColorAdjust;
+    }));
+    await context.close();
+    assert(values.length === 2 && values.every((v) => v === "exact"), `「山」の丸が印刷で消える（print-color-adjust: ${values.join(",")}）`);
+  },
+
+  async shuOnlyInLogo(browser, prepare) {
+    // 朱は紋章と「山」の丸だけ。画面全体を撮り、朱の画素がロゴの絵と「山」の箱の外に無いことを見る
+    for (const width of [375, 1280]) {
+      const { context, page } = await open(browser, { width, prepare });
+      const allowed = await page.$$eval(".logo-crest, .logo-yama", (els) => els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { x0: r.left + scrollX - 2, y0: r.top + scrollY - 2, x1: r.right + scrollX + 2, y1: r.bottom + scrollY + 2 };
+      }));
+      const png = (await page.screenshot({ fullPage: true })).toString("base64");
+      const [r, g, b] = SHU;
+      const stray = await page.evaluate(async ({ png, allowed, r, g, b }) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${png}`;
+        await img.decode();
+        const c = document.createElement("canvas");
+        c.width = img.naturalWidth;
+        c.height = img.naturalHeight;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0);
+        const d = ctx.getImageData(0, 0, c.width, c.height).data;
+        const out = [];
+        for (let i = 0; i < d.length; i += 4) {
+          if (Math.abs(d[i] - r) < 40 && Math.abs(d[i + 1] - g) < 40 && Math.abs(d[i + 2] - b) < 40) {
+            const x = (i / 4) % c.width, y = Math.floor(i / 4 / c.width);
+            if (!allowed.some((a) => x >= a.x0 && x <= a.x1 && y >= a.y0 && y <= a.y1)) out.push([x, y]);
+          }
+        }
+        return { n: out.length, first: out[0] };
+      }, { png, allowed, r, g, b });
+      await context.close();
+      assert(stray.n === 0, `幅 ${width}: ロゴの外に朱の画素が ${stray.n} 個ある（最初は x ${stray.first?.[0]}、y ${stray.first?.[1]}）`);
+    }
+  },
+
   async stationFacts(browser, prepare) {
     const { context, page } = await open(browser, { prepare });
     const section = page.getByRole("region", { name: /駅情報/ });
     const text = await section.innerText();
-    for (const st of STATIONS) assert(text.includes(st), `駅情報に「${st}」が無い`);
+    // 「芝山」は「芝山口」「芝山東」に含まれるので、駅名の要素を取り出して完全一致で数える
+    const names = (await section.locator(".station__kanji").allInnerTexts()).map((t) => t.trim());
+    for (const st of STATIONS) assert(names.filter((n) => n === st).length === 1, `駅情報の駅名に「${st}」がちょうど 1 つない: ${names.join("・")}`);
+    assert(names.length === STATIONS.length, `駅名が ${names.length} 個（${STATIONS.length} 個のはず）: ${names.join("・")}`);
     assert(/仮/.test(text), "駅情報に「仮」である旨が無い");
     // 駅ナンバーは芝山の EN01・HS05 だけ。ページの中でほかの番号を出さない
     const all = await page.evaluate(() => {
@@ -492,6 +593,20 @@ const checks = {
     const numbers = [...new Set(all.match(/\b(EN|HS)\s?\d{2}\b/g)?.map((m) => m.replace(/\s/g, "")) ?? [])];
     assert(numbers.every((n) => n === "EN01" || n === "HS05"), `ガイドに無い駅ナンバーがある: ${numbers.join(",")}`);
     const badges = await section.getByRole("img", { name: /駅ナンバー/ }).allTextContents();
+    // インラインの SVG に色を直書きしない（制約 5 節）。色は :root の変数から CSS で塗る
+    const literal = await page.$$eval("svg [fill], svg [stroke]", (els) => els.filter((el) => /#|rgb/i.test(`${el.getAttribute("fill") ?? ""}${el.getAttribute("stroke") ?? ""}`)).length);
+    assert(literal === 0, `インラインの SVG に色の直書きが ${literal} 個ある`);
+    const fills = await section.getByRole("img", { name: /駅ナンバー/ }).evaluateAll((svgs) => svgs.map((svg) => [...svg.querySelectorAll("rect, path, text")].map((el) => {
+      const s = getComputedStyle(el);
+      return `${s.fill}/${s.stroke}`;
+    }).join(" ")));
+    const AI = "rgb(44, 90, 160)", KAKI = "rgb(217, 108, 30)", W = "rgb(255, 255, 255)";
+    // 地の色・上半分の白・縁・記号の文字・番号の文字（白）の順
+    const expectFor = (c) => [`${c}/none`, `${W}/none`, `none/${c}`, `${c}/none`, `${W}/none`];
+    for (const [i, c] of [AI, KAKI].entries()) {
+      const got = fills[i]?.split(" ").filter((p) => p !== "none/none" && p !== "rgb(0, 0, 0)/none");
+      assert(JSON.stringify(got) === JSON.stringify(expectFor(c)), `駅ナンバーの絵 ${i + 1} 個目の色が変わった: ${got?.join(" ")}`);
+    }
     await context.close();
     assert(badges.length === 2, `駅ナンバーの絵が ${badges.length} 個（芝山の EN01・HS05 の 2 個のはず）`);
   },
@@ -499,10 +614,11 @@ const checks = {
   async noFaresOrGuideExplainers(browser, prepare) {
     const { context, page } = await open(browser, { prepare });
     const text = await page.locator("body").innerText();
+    const attrs = await page.$$eval("[alt], [aria-label], title", (els) => els.map((el) => el.getAttribute("alt") ?? el.getAttribute("aria-label") ?? el.textContent).join(" "));
     await context.close();
     assert(!/\d[\d,]*\s?円/.test(text), "運賃・値段の数字がある");
     assert(!/\b\d{1,2}:\d{2}\b/.test(text), "時刻の数字がある");
-    for (const w of ["色覚", "紋章は", "駅名標は", "細帯を重ね"]) assert(!text.includes(w), `ブランドガイドの解説が残っている: 「${w}」`);
+    for (const w of MAKER_WORDS) assert(!`${text} ${attrs}`.includes(w), `作り手側の言葉が残っている: 「${w}」`);
   },
 
   async fictionNote(browser, prepare) {
@@ -510,6 +626,7 @@ const checks = {
     const text = await page.getByRole("contentinfo").innerText();
     await context.close();
     assert(text.replace(/\s+/g, "").includes(FICTION_NOTE.replace(/\s+/g, "")), "フッターに架空である旨の文が無い");
+    assert(text.includes(COPYRIGHT), `フッターに「${COPYRIGHT}」が無い`);
   },
 
   async skipLink(browser, prepare) {
@@ -598,6 +715,42 @@ const controls = [
     check: "operationBand",
     expect: /直後にない/,
     prepare: addCss('[aria-labelledby="operation-heading"] { position: absolute; top: 3000px; }'),
+  },
+  {
+    name: "対照: 「芝山」の駅を消すと stationFacts が落ちる（「芝山口」に含まれても数えない）",
+    check: "stationFacts",
+    expect: /「芝山」がちょうど 1 つない/,
+    prepare: rewrite(`${BASE_URL}/`, (body) => body.replace('<span class="station__kanji">芝山</span>', '<span class="station__kanji">芝山台</span>')),
+  },
+  {
+    name: "対照: お知らせの分類を朱にすると shuOnlyInLogo が落ちる",
+    check: "shuOnlyInLogo",
+    expect: /ロゴの外に朱の画素/,
+    prepare: addCss(".news-item__cat { background: #c8102e !important; }"),
+  },
+  {
+    name: "対照: スライドを動かさず属性だけ送ると carouselAutoplay が落ちる",
+    check: "carouselAutoplay",
+    expect: /見えている位置のスライド/,
+    prepare: rewrite("**/main.js", (body) => body.replace("track.style.transform = `translateX(${-100 * state.index}%)`;", "")),
+  },
+  {
+    name: "対照: カルーセルの中身を一覧の役割に戻すと carouselStructure が落ちる",
+    check: "carouselStructure",
+    expect: /listitem を持たない一覧/,
+    prepare: rewrite(`${BASE_URL}/`, (body) => body.replace("data-carousel-track", 'data-carousel-track role="list"')),
+  },
+  {
+    name: "対照: 近道に影を付けると pendingHasNoHref が落ちる",
+    check: "pendingHasNoHref",
+    expect: /押せるように見える: .*時刻表/,
+    prepare: addCss(".shortcut { box-shadow: 0 1px 3px #000 !important; }"),
+  },
+  {
+    name: "対照: 「山」の丸の印刷を既定に戻すと yamaDotPrints が落ちる",
+    check: "yamaDotPrints",
+    expect: /印刷で消える/,
+    prepare: addCss(".logo-yama { print-color-adjust: economy !important; -webkit-print-color-adjust: economy !important; }"),
   },
 ];
 
