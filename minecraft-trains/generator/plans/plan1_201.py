@@ -17,16 +17,16 @@ PLAN = {
     "formation": ["クハ201", "モハ201", "クハ201"],
 }
 
-LIV = Livery(body="orange_concrete", face="black_concrete", roof="gray_concrete",
+LIV = Livery(body="orange_concrete", face="black_concrete", roof="light_gray_concrete",
              underframe="gray_concrete", seat="create:green_seat",
              door_header="orange_concrete")
-AC_BODY, AC_DARK = "light_gray_concrete", "black_concrete"
+AC_BODY, AC_LOUVER, AC_DARK = "smooth_stone", "light_gray_concrete", "gray_concrete"
 FRONT_GLASS = "minecraft:black_stained_glass"
 DRIVER_GLASS = "minecraft:gray_stained_glass"
 
 #            0         1         2         3
 #            01234567890123456789012345678901234
-SIDE_KUHA = ".WdWDDWPWWPWDDWPWWPWDDWPWWPWDDWPWW."
+SIDE_KUHA = ".PdWDDWPWWPWDDWPWWPWDDWPWWPWDDWPWW."
 SIDE_MOHA = ".WPWDDWPWWPWDDWPWWPWDDWPWWPWDDWPWW."
 
 N = "west"  # outward normal of the front (x=0); seen from outside z=0 is on the left
@@ -35,33 +35,32 @@ OPEN = {"tl": None, "tr": None, "bl": None, "br": None}
 
 def front(liv):
     """201-like face at x=0, one flat plane like the real car. Seen from outside (left = z0):
-      y6   the roof's own profile ends at the face (no extra cap)
-      y5   black band: tail+head lamp units at the top of both ends; run-number display under the
-           left unit, the wider destination display across the right
-      y3-4 black corners; the driver's window z1 and the big window z2-z3 (different glass, so the
-           game draws the seam between them)
-      y1-2 vermilion, flush; coupler and the skirt at y0
+      y6   the roof's own profile ends at the face
+      y5   black band: tail+head lamp units at the outer top; run-number display under the left unit,
+           the destination display right of centre; stepped corners under the gutter line
+      y3-4 chamfered black corners; the driver's window z1 and the big window z2-z3 (different glass, so
+           the game draws the seam between them)
+      y1-2 vermilion, flush; y1 carries the side's recessed underframe strip round the front
+      y0   coupler and a skirt with slanted ends
     The windows are full tinted glass blocks so the glass is flush with the black panel; a pane would
     sit half a block back and turn the vermilion below into a ledge."""
     x, k, lamp, tail, white = 0, liv.face, liv.lamp, liv.tail, "white_concrete"
-    out = kit.front_corners(x, (1, 2), N, liv.body)
-    out += [face_halves((x, 1, z), N, liv.body, liv.body) for z in (1, 2, 3)]
+    out = kit.lower_front(x, liv)
+    out += kit.front_corners(x, (2,), N, liv.body)
     out += [cc("block", (x, 2, z), liv.body) for z in (1, 2, 3)]
-    out += kit.coupler(x)
-    out += kit.front_corners(x, (3, 4, 5), N, k)
+    out += kit.front_corners(x, (3, 4), N, k)
     out += [kit.place((x, y, 1), DRIVER_GLASS) for y in (3, 4)]
     out += [kit.place((x, y, z), FRONT_GLASS) for y in (3, 4) for z in (2, 3)]
     out += [relief((x, 5, 1), N, k, front={"tl": None, "tr": None, "br": None}, back={"tl": tail, "tr": lamp, "br": white}),
-            relief((x, 5, 2), N, k),
-            relief((x, 5, 3), N, k, front=OPEN, back={"tl": lamp, "tr": tail, "bl": white, "br": white})]
-    out += skirt(x, liv)
+            relief((x, 5, 2), N, k, front={"br": None}, back={"br": white}),
+            relief((x, 5, 3), N, k, front={"tl": None, "tr": None, "bl": None}, back={"tl": lamp, "tr": tail, "bl": white})]
+    # y5 corners: black stepped like the chamfer below up to the gutter line, roof colour behind
+    for z, south_in in ((0, 1), (4, 0)):
+        out.append(octants((x, 5, z), {(1, 0, south_in): k, (1, 0, 1 - south_in): k, (0, 0, south_in): k,
+                                       (1, 1, south_in): liv.roof}))
+    out += kit.front_skirt(x, liv, N, layers=3)
+    out += kit.coupler(x)
     return out
-
-
-def skirt(x, liv):
-    """Skirt plates either side of the coupler, below the face."""
-    m = liv.underframe
-    return [face_halves((x, 0, z), N, m, m, 3, 2) for z in (1, 3)]
 
 
 def cab_interior(liv):
@@ -75,8 +74,8 @@ def cab_interior(liv):
 
 
 def ac_unit(x0, x1, liv):
-    """AU75-like packaged cooler over the roof crown (y=6, z=1..3): bevelled ends and sides, two
-    recessed condenser fans on top."""
+    """AU75-like packaged cooler over the roof crown (y=6, z=1..3): bevelled ends, sloped sides with
+    louvre stripes, two recessed condenser fans on top."""
     out = []
     fans = {x0 + 1, x0 + 2, x1 - 2, x1 - 1}
     for x in range(x0, x1 + 1):
@@ -84,8 +83,9 @@ def ac_unit(x0, x1, liv):
             toward = "east" if x == x0 else "west"
             out += [cc("slope", (x, 6, z), AC_BODY, facing=toward, half="bottom") for z in (1, 2, 3)]
             continue
-        out.append(cc("slope_layer", (x, 6, 1), AC_BODY, facing="south", half="bottom", layers=7))
-        out.append(cc("slope_layer", (x, 6, 3), AC_BODY, facing="north", half="bottom", layers=7))
+        side = AC_LOUVER if (x - x0) % 2 == 0 else AC_BODY
+        out.append(cc("slope_layer", (x, 6, 1), side, facing="south", half="bottom", layers=7))
+        out.append(cc("slope_layer", (x, 6, 3), side, facing="north", half="bottom", layers=7))
         if x in fans:
             out.append(octants((x, 6, 2), {(e, 0, s): AC_DARK for e in (0, 1) for s in (0, 1)}))
         else:
@@ -94,12 +94,29 @@ def ac_unit(x0, x1, liv):
 
 
 def pantograph(x):
-    """PS21-like diamond pantograph, lowered: base frame on the roof, lattice frames (iron bars), the
-    frame's cross members (black flat panes) and the collector shoe at y=7."""
-    out = kit.panto_base(x - 2, x + 2)
-    out += kit.pantograph(x)
-    out += [cc("flat_pane", (px, 7, 2), "black_concrete", axis="y") for px in (x - 1, x + 1)]
+    """PS21-like diamond pantograph, lowered, on a raised base over the roof (x-2..x+2):
+      y6  base plate above the crown with four white insulators at its corners
+      y7  the folded frames as iron bars along the car at z1 and z3, cross members (dark flat panes)
+          between them, and the collector shoe across the car at x (dark flat pane)."""
+    base, frame = "gray_concrete", "black_concrete"
+    out = [cc("layer", (px, 6, z), base, facing="up", layers=5) for px in range(x - 2, x + 3) for z in (1, 2, 3)]
+    for px in (x - 2, x + 2):
+        for z, s in ((1, 0), (3, 1)):
+            out.append(octants((px, 6, z), {(0, 0, 0): base, (1, 0, 0): base, (0, 0, 1): base, (1, 0, 1): base,
+                                            (1 if px < x else 0, 1, s): "white_concrete"}))
+    out += [kit.place((px, 7, z), "minecraft:iron_bars", east=True, west=True, north=False, south=False)
+            for z in (1, 3) for px in (x - 1, x + 1)]
+    out += [cc("flat_pane", (px, 7, 2), frame, axis="y") for px in (x - 1, x + 1)]
+    out += [cc("flat_pane", (x, 7, z), frame, axis="y") for z in (1, 2, 3)]
     return out
+
+
+def roof_fittings_kuha():
+    """Train-radio aerial and signal flare at the cab end: half-block stubs on the roof."""
+    r = LIV.roof
+    low = {(e, 0, s): r for e in (0, 1) for s in (0, 1)}
+    return [octants((2, 6, 1), {**low, (1, 1, 1): "black_concrete"}),
+            octants((3, 6, 3), {**low, (0, 1, 0): "red_concrete"})]
 
 
 def underfloor_kuha():
@@ -150,6 +167,7 @@ def kuha():
         kit.end_wall(liv),
         kit.coupler(34),
         ac_unit(14, 21, liv),
+        roof_fittings_kuha(),
     )
 
 

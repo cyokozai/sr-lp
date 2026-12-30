@@ -70,5 +70,46 @@ class Plan1Test(unittest.TestCase):
             self.assertGreaterEqual(len(kinds), 8, (c, kinds))
 
 
+
+def materials_at(placements, pos):
+    """Every material visible in the cell at pos: the block itself, or its copycat materials."""
+    for p in placements:
+        if p.pos == pos:
+            if p.material:
+                return {p.material}
+            if p.materials:
+                return {m for _, m in p.materials}
+            return {p.id}
+    return set()
+
+
+class Plan1FaceTest(unittest.TestCase):
+    """The 201 face read from the placements of the lead car (x=0 is its front)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from generator.plans import plan1_201
+        cls.car = plan1_201.build("car1")
+
+    def test_upper_half_of_the_face_is_black_and_the_lower_half_vermilion(self):
+        orange, black = "minecraft:orange_concrete", "minecraft:black_concrete"
+        for z in range(5):
+            for y in (3, 4, 5):
+                self.assertNotIn(orange, materials_at(self.car, (0, y, z)), (y, z))
+            for y in (1, 2):
+                self.assertIn(orange, materials_at(self.car, (0, y, z)), (y, z))
+                self.assertNotIn(black, materials_at(self.car, (0, y, z)), (y, z))
+
+    def test_two_headlights_at_the_top_corners(self):
+        lit = [z for z in range(5) if "minecraft:glowstone" in materials_at(self.car, (0, 5, z))]
+        self.assertEqual(lit, [1, 3])
+
+    def test_side_wall_behind_the_front_corner_is_solid(self):
+        """No window right behind the front corner, so the corner does not stand out as a blade."""
+        for z in (0, 4):
+            for y in (3, 4):
+                self.assertNotIn("glass", " ".join(materials_at(self.car, (1, y, z))), (y, z))
+
+
 if __name__ == "__main__":
     unittest.main()
