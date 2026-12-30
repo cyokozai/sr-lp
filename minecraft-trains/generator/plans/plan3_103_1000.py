@@ -31,6 +31,8 @@ LIV = Livery(body="light_gray_concrete", roof="cyan_terracotta", underframe="gra
 TRIM = "iron_block"        # stainless trim strip under the front glass
 SIGN = "white_concrete"    # destination display face
 SIGN_FRAME = "black_concrete"
+SKIRT = "gray_concrete"
+DOOR_GLASS = "black_concrete"  # the gangway door window reads dark, like the front glass
 
 #            0         1         2         3
 #            01234567890123456789012345678901234
@@ -51,6 +53,8 @@ def front(liv):
     x, n, b = 0, "west", liv.body
     out = kit.lower_front(x, liv)
     corners = {0: (0, 0), 4: (0, 1)}
+    # every row of the face has the same stepped corner, so the outline reads as one rounded edge
+    out += [step_corner((x, 1, z), o, b, liv.underframe) for z, o in corners.items()]
     # y=2: band at the side band's height, around the corners and across the door
     out += [step_corner((x, 2, z), o, liv.band_lo, b) for z, o in corners.items()]
     out += [face_halves((x, 2, z), n, liv.band_lo, b) for z in (1, 3)]
@@ -62,11 +66,15 @@ def front(liv):
     out.append(relief((x, 3, 3), n, b, front={"tl": TRIM, "tr": TRIM, "bl": None, "br": None},
                       back={"bl": liv.lamp, "br": liv.tail}))
     out.append(face_halves((x, 3, 2), n, TRIM, b, 7, 7))
-    # y=4: raised front glass and the gangway door glass, chamfered corners
-    out += kit.front_corners(x, (4,), n, b)
-    out += kit.front_windows(x, (4,), (1, 2, 3), liv)
-    # y=5: wide destination display, recessed, framed in black at the ends
-    out += [step_corner((x, 5, z), o, liv.roof, b) for z, o in corners.items()]
+    # y=4: raised front glass either side; the gangway door's own small window between them
+    out += [step_corner((x, 4, z), o, b, b) for z, o in corners.items()]
+    out += kit.front_windows(x, (4,), (1, 3), liv)
+    out.append(relief((x, 4, 2), n, b, front={"tl": None, "tr": None}, back={"tl": DOOR_GLASS, "tr": DOOR_GLASS}))
+    # y=5: wide destination display over the door, recessed, framed in black at the ends
+    # corners: body in the bottom half; the top half (roof colour) set back with the display
+    for z, (_, s_out) in corners.items():
+        s_in = 1 - s_out
+        out.append(octants((x, 5, z), {(1, 0, s_in): b, (0, 0, s_in): b, (1, 1, s_in): liv.roof}))
     open_top = {"tl": None, "tr": None}
     out.append(relief((x, 5, 1), n, b, front=open_top, back={"tl": SIGN_FRAME, "tr": SIGN}))
     out.append(relief((x, 5, 2), n, b, front=open_top, back={"tl": SIGN, "tr": SIGN}))
@@ -75,9 +83,14 @@ def front(liv):
 
 
 def skirt(liv, x=0, n="west"):
-    """Skirt under the face with a notch for the coupler (z=2 stays the coupler)."""
-    out = [face_layer((x, 0, z), n, liv.underframe, 3) for z in (1, 3)]
-    out += [kit.chamfer((x, 0, z), (n, side), liv.underframe) for side, z in kit.SIDE_Z.items()]
+    """End beam (top half of y=0, in line with the recessed underframe strip above) and a skirt plate
+    in the bottom half, flush with the face, either side of the coupler. The corners carry only the
+    inner 1/2 cube, so the skirt narrows toward the sides instead of standing on legs."""
+    g, k = liv.underframe, SKIRT
+    out = [relief((x, 0, z), n, k, front={"tl": None, "tr": None}, back={"tl": g, "tr": g}) for z in (1, 3)]
+    for z, s_out in ((0, 0), (4, 1)):
+        s_in = 1 - s_out
+        out.append(octants((x, 0, z), {(1, 1, s_in): g, (0, 0, s_in): k}))
     return out
 
 
@@ -86,7 +99,7 @@ def underfloor_kumoha(liv):
     g, k = liv.underframe, liv.equipment
     out = kit.underfloor([(9, 12, 1, 6, g), (14, 15, 1, 5, k), (17, 20, 1, 7, g), (22, 25, 1, 5, k),
                           (9, 10, 3, 5, k), (11, 14, 3, 7, g), (16, 18, 3, 6, k), (20, 25, 3, 6, g),
-                          (9, 25, 2, 3, k), (2, 4, 2, 4, g), (30, 32, 2, 4, g)])
+                          (9, 25, 2, 3, k), (2, 4, 2, 2, g), (30, 32, 2, 4, g)])
     out += [cc("beam", (x, 0, 3), "light_gray_concrete", axis="x") for x in (19,)]
     out += [cc("beam", (x, 0, 1), "light_gray_concrete", axis="x") for x in (13, 21)]
     return out
@@ -97,7 +110,7 @@ def underfloor_moha(liv):
     g, k = liv.underframe, liv.equipment
     ribs = [(x, x, z, 6 if x % 2 else 4, k) for x in range(17, 26) for z in (1, 3)]
     out = kit.underfloor([(9, 14, 1, 7, g), (9, 11, 3, 6, g), (12, 15, 3, 5, k), (9, 25, 2, 3, k),
-                          (2, 4, 2, 4, g), (30, 32, 2, 4, g)] + ribs)
+                          (2, 4, 2, 2, g), (30, 32, 2, 4, g)] + ribs)
     out += [cc("beam", (16, 0, z), "light_gray_concrete", axis="x") for z in (1, 3)]
     return out
 
@@ -106,7 +119,7 @@ def underfloor_kuha(liv):
     """Kuha 103: battery box, ATC device and air tanks; the rest is open."""
     g, k = liv.underframe, liv.equipment
     out = kit.underfloor([(9, 11, 1, 6, g), (17, 19, 1, 5, k), (12, 14, 3, 7, g), (21, 24, 3, 5, g),
-                          (9, 25, 2, 2, k), (2, 4, 2, 4, g), (30, 32, 2, 4, g)])
+                          (9, 25, 2, 2, k), (2, 4, 2, 2, g), (30, 32, 2, 4, g)])
     out += [cc("beam", (x, 0, 1), "light_gray_concrete", axis="x") for x in (13, 14, 15)]
     return out
 
