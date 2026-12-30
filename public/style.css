@@ -1,5 +1,5 @@
 :root {
-  /* 色（ブランドガイド 05 と駅サイン・列車表示のまとめから） */
+  /* 色（ガイド 05 章と駅サイン・列車表示のまとめから） */
   --green: #1e6b34; /* 芝グリーン（コーポレートカラー）。白と 6.55:1、--soft と 6.0:1 */
   --green-dark: #164f27; /* 芝グリーンの濃い側。押したときの地。白と 9.4:1 */
   --shu: #c8102e; /* 朱。朝日（紋章と「山」の丸）だけに使う */
@@ -193,6 +193,9 @@ a:hover { color: var(--ink); }
 .logo-yama {
   --sun: var(--shu);
   background: radial-gradient(circle 0.085em at 0.765em 0.37em, var(--sun) 96%, transparent) no-repeat;
+  /* 背景で描くので、印刷の既定（背景を省く）でも丸を残す */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
 }
 .logo--reverse { color: var(--white); }
 .logo--reverse .logo-yama { --sun: var(--asahi); }
@@ -305,10 +308,6 @@ a:hover { color: var(--ink); }
   font-weight: 700;
   line-height: 1.5;
 }
-.operation__sample {
-  font-weight: 400;
-  font-size: 0.75rem;
-}
 .operation__links {
   display: flex;
   flex-wrap: wrap;
@@ -321,16 +320,15 @@ a:hover { color: var(--ink); }
   gap: 8px;
   min-height: 36px;
   padding: 4px 14px;
+  border: 1px dashed var(--white);
   border-radius: 999px;
-  background: var(--white);
-  color: var(--green);
+  color: var(--white);
   font-size: 0.8125rem;
   font-weight: 700;
 }
 .chip__pending {
   font-size: 0.75rem;
   font-weight: 400;
-  color: var(--ink-sub);
 }
 @media (min-width: 1024px) {
   .operation__links { flex-basis: auto; }
@@ -519,17 +517,16 @@ a:hover { color: var(--ink); }
 @media (min-width: 768px) {
   .shortcuts { grid-template-columns: repeat(5, 1fr); gap: 12px; }
 }
+/* 行き先がまだ無いので、押せるカードに見せない（影・上の色線なし、点線の枠と薄い地） */
 .shortcut {
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 2px;
   padding: 14px 4px 10px;
-  border: 1px solid var(--rule);
-  border-top: 3px solid var(--green);
+  border: 1px dashed var(--rule);
   border-radius: var(--radius);
-  background: var(--white);
-  box-shadow: var(--shadow);
+  background: var(--soft);
   text-align: center;
 }
 .shortcut__icon {
@@ -628,9 +625,14 @@ a:hover { color: var(--ink); }
   gap: 6px;
 }
 .line-badge {
+  --line: var(--ai);
   width: 48px;
   height: 48px;
 }
+.line-badge--hs { --line: var(--kaki); }
+.line-badge__base, .line-badge__code { fill: var(--line); }
+.line-badge__top, .line-badge__num { fill: var(--white); }
+.line-badge__rim { fill: none; stroke: var(--line); }
 .station__numbers--pending {
   font-size: 0.75rem;
   color: var(--ink-sub);

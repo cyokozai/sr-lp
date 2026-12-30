@@ -599,12 +599,12 @@ const checks = {
     const fills = await section.getByRole("img", { name: /駅ナンバー/ }).evaluateAll((svgs) => svgs.map((svg) => [...svg.querySelectorAll("rect, path, text")].map((el) => {
       const s = getComputedStyle(el);
       return `${s.fill}/${s.stroke}`;
-    }).join(" ")));
+    })));
     const AI = "rgb(44, 90, 160)", KAKI = "rgb(217, 108, 30)", W = "rgb(255, 255, 255)";
     // 地の色・上半分の白・縁・記号の文字・番号の文字（白）の順
     const expectFor = (c) => [`${c}/none`, `${W}/none`, `none/${c}`, `${c}/none`, `${W}/none`];
     for (const [i, c] of [AI, KAKI].entries()) {
-      const got = fills[i]?.split(" ").filter((p) => p !== "none/none" && p !== "rgb(0, 0, 0)/none");
+      const got = fills[i]?.filter((p) => p !== "rgb(0, 0, 0)/none"); // clipPath の形は塗らない
       assert(JSON.stringify(got) === JSON.stringify(expectFor(c)), `駅ナンバーの絵 ${i + 1} 個目の色が変わった: ${got?.join(" ")}`);
     }
     await context.close();

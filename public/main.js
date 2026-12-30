@@ -80,7 +80,8 @@
     pauseBtn.dataset.paused = String(state.userPaused);
   };
 
-  // 止める条件が変わるたびに呼ぶ。動いていれば 8 秒を数え直す
+  // 止める条件が変わるたびに呼ぶ。動いていれば 8 秒を数え直す。
+  // aria-live はスライドを書き換える前に決める（後だと手で送った 1 枚目が読み上げられない）
   const schedule = () => {
     clearTimeout(timer);
     if (running()) timer = setTimeout(() => go(state.index + 1, false), INTERVAL);
@@ -90,16 +91,16 @@
   function go(i, byHand) {
     manual = byHand;
     state.index = (i + slides.length) % slides.length;
-    render();
     schedule();
+    render();
   }
 
   root.querySelector('[data-carousel-prev]').addEventListener('click', () => go(state.index - 1, true));
   root.querySelector('[data-carousel-next]').addEventListener('click', () => go(state.index + 1, true));
   pauseBtn.addEventListener('click', () => {
     state.userPaused = !state.userPaused;
-    render();
     schedule();
+    render();
   });
   root.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') go(state.index - 1, true);
@@ -132,6 +133,6 @@
   });
 
   controls.hidden = false;
-  render();
   schedule();
+  render();
 })();
