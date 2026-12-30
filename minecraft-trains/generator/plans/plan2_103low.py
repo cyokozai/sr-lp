@@ -68,15 +68,17 @@ def front(liv):
                 place((x, y, 2), FRONT_GLASS, north=True, south=True, east=False, west=False),
                 place((x, y, 3), FRONT_GLASS, north=False, south=True, east=True, west=False)]
         out += [half_column((x + 1, y, 1), n, "right", b), half_column((x + 1, y, 3), n, "left", b)]
-    # forehead: raked back 45 degrees into the roof, except the headlight housing at z=2, which
-    # stays flush with the face (lamp in its top half) and rounds up into the roof crown
-    out += [cc("slope", (x, 5, z), b, facing="east", half="bottom") for z in (1, 3)]
-    # corners: a half-block staircase that is both chamfered (like the rows below) and raked
+    # forehead: the face rounds back into the roof (top half of y=5 set back 2/8, then a low slope in
+    # the roof colour at y=6); the single headlight sits in a body-coloured hump on the roof edge
+    out += [kit.face_halves((x, 5, z), n, b, b, top_depth=6) for z in (1, 2, 3)]
     for z, inner in ((0, 1), (4, 0)):
         out.append(octants((x, 5, z), {(0, 0, inner): b, (1, 0, inner): b, (1, 0, 1 - inner): b}))
-    out.append(relief((x, 5, 2), n, b, front={"tl": liv.lamp, "tr": liv.lamp},
-                      back={"tl": b, "tr": b, "bl": b, "br": b}))
-    out.append(cc("slope_layer", (x, 6, 2), b, facing="east", half="bottom", layers=2))
+    out += [cc("slope_layer", (x, 6, z), liv.roof, facing="east", half="bottom", layers=2) for z in (1, 3)]
+    out.append(octants((x, 6, 2), {(0, 0, 0): liv.lamp, (0, 0, 1): liv.lamp, (1, 0, 0): b, (1, 0, 1): b,
+                                    (1, 1, 0): b, (1, 1, 1): b}))
+    # destination roll behind the top of the middle window
+    out.append(kit.multi("byte_panel", (x + 1, 4, 2), {"top_left": "white_concrete", "top_right": "white_concrete"},
+                         facing=n, top_left=True, top_right=True, bottom_left=False, bottom_right=False))
     return out
 
 
