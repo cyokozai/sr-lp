@@ -48,6 +48,12 @@ class Plan5Test(unittest.TestCase):
         self.assertEqual(above["car1"], [])
         self.assertEqual(above["car3"], [])
 
+    def test_lead_cars_have_two_headlights_under_the_cab_windows(self):
+        for name, x in (("car1", 0), ("car3", LENGTH - 1)):
+            lamps = [p for p in self.cars[name] if p.pos[0] == x and "minecraft:glowstone" in dict(p.materials).values()]
+            self.assertEqual(len(lamps), 2, name)
+            self.assertTrue(all(p.pos[1] == 2 for p in lamps), name)
+
     def test_copycats_cover_most_of_the_visible_surface_with_many_shapes(self):
         for name, car in self.cars.items():
             total, cc = exterior_faces(car_grid(car))

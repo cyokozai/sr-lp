@@ -18,6 +18,7 @@ PLAN = {
 }
 
 YELLOW = "yellow_concrete"
+DISPLAY = "black_concrete"
 LIV = Livery(body="iron_block", roof="light_gray_concrete", underframe="gray_concrete",
              equipment="black_concrete", band_hi=YELLOW, pillar="iron_block",
              door_header="iron_block", seat="create:green_seat",
@@ -40,21 +41,23 @@ def _post(pos, toward_z, material, layers=3):
 
 
 def _jamb(pos, side, material):
-    """Front corner beside a recessed window: copycat_vertical_stairs with the inner front quarter cut
-    away, so the face is half a block wide and steps back into the window recess."""
-    zo, zi = (0, 7) if side == "north" else (7, 0)
-    return oriented("copycats:copycat_vertical_stairs", pos, material,
-                    solid=[(0, 3, zo), (7, 3, zi), (7, 3, zo)], empty=[(0, 3, zi), (3, 3, 4 if zi else 3)],
-                    vertical_stair_shape="straight")
+    """Front corner beside a recessed window: a vertical 45-degree slope with the inner front corner
+    cut away, so the jamb slants from the corner of the face back to the cab glass (the 301's windows
+    are set into the face with slanted sides)."""
+    return kit.chamfer(pos, ("west", "south" if side == "north" else "north"), material)
 
 
 def _corner(pos, side, body, top):
     """Square front corner from 1/2-block cubes: the lower half in the body colour, the upper half in
-    `top` (the yellow band at y=2, the roof at y=5, where only the inner half rises, like the eaves)."""
+    `top`. With the roof colour (y=5) only the inner half rises, like the eaves. With the band colour
+    (y=2) only the front cubes take it, so the band stays on the face and the side shows half a block."""
     zin = 1 if side == "north" else 0
     cubes = {(e, 0, s): body for e in (0, 1) for s in (0, 1)}
-    upper = [(e, 1, s) for e in (0, 1) for s in (0, 1)] if top != LIV.roof else [(e, 1, zin) for e in (0, 1)]
-    cubes.update({k: top for k in upper})
+    if top == LIV.roof:
+        cubes.update({(e, 1, zin): top for e in (0, 1)})
+    else:
+        cubes.update({(0, 1, s): top for s in (0, 1)})
+        cubes.update({(1, 1, s): body for s in (0, 1)})
     return kit.octants(pos, cubes)
 
 
@@ -88,9 +91,11 @@ def front(liv):
             for y, h in ((3, "lower"), (4, "upper"))]
     # y=5: header
     out += [_corner((x, 5, 0), "north", b, liv.roof), _corner((x, 5, 4), "south", b, liv.roof)]
-    out += [relief((x, 5, 1), n, b, front={"bl": None}, back={"bl": "white_concrete"}),
+    # roller-blind displays read dark (white letters on black): run number over the left window,
+    # destination over the door. White concrete is too close to iron_block to read at all.
+    out += [relief((x, 5, 1), n, b, front={"bl": None}, back={"bl": DISPLAY}),
             relief((x, 5, 2), n, b, front={"bl": None, "br": None},
-                   back={"bl": "white_concrete", "br": "white_concrete"}),
+                   back={"bl": DISPLAY, "br": DISPLAY}),
             kit.face_halves((x, 5, 3), n, b, b, 8, 7)]
     return out
 
@@ -115,8 +120,8 @@ def au712(x0, x1, body="smooth_stone", fan="black_concrete", louver="light_gray_
 def ps21(x0, x1, frame="gray_concrete", insulator="white_concrete"):
     """Lowered diamond pantograph (PS21-like) over x0..x1 (5 cells). On the roof (y=6) the base frame
     is the roof slab with rails and four white insulators on top, from 1/2-block cubes. Above the roof
-    (y=7) the folded diamond is chains along the car, the collector shoe a row of iron trapdoors across
-    the car at the middle, with end-rod horns at both ends of the shoe."""
+    (y=7) the folded diamond frames are iron bars along the car on both sides, the collector shoe a
+    thin plate across the car at the middle (copycat_flat_pane), with end-rod horns at both ends."""
     roof, xm = LIV.roof, (x0 + x1) // 2
     out = []
     for x in range(x0, x1 + 1):
@@ -124,10 +129,10 @@ def ps21(x0, x1, frame="gray_concrete", insulator="white_concrete"):
             top = insulator if x in (x0, x1) else frame
             out.append(kit.octants((x, 6, z), {**{(e, 0, s): roof for e in (0, 1) for s in (0, 1)},
                                                (0, 1, zin): top, (1, 1, zin): top}))
-            if x != xm:
-                out.append(kit.place((x, 7, z), "minecraft:chain", axis="x"))
-    out += [kit.place((xm, 7, z), "minecraft:iron_trapdoor", facing="north", half="top", open=False)
-            for z in (1, 2, 3)]
+            if x0 < x < x1 and x != xm:
+                out.append(kit.place((x, 7, z), "minecraft:iron_bars", east=True, west=True,
+                                     north=False, south=False))
+    out += [cc("flat_pane", (xm, 7, z), "iron_block", axis="y") for z in (1, 2, 3)]
     out += [kit.place((xm, 7, 0), "minecraft:end_rod", facing="north"),
             kit.place((xm, 7, 4), "minecraft:end_rod", facing="south")]
     return out
