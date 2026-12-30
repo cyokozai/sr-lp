@@ -22,7 +22,7 @@ PLAN = {
 FRP = "white_concrete"          # the moulded front mask
 GLASS_DARK = "black_concrete"   # the windscreen where it wraps round the corners
 LED = "orange_concrete"
-WINDSCREEN = "minecraft:black_stained_glass"
+WINDSCREEN = "minecraft:tinted_glass"  # reads as one dark sheet, as the real tinted screen
 
 LIV = Livery(body="iron_block", roof="smooth_stone", band_lo="light_blue_concrete", band_hi="yellow_concrete",
              underframe="gray_concrete", door_header="iron_block", seat="create:light_blue_seat")
@@ -43,24 +43,30 @@ def front(liv):
       y=1  FRP mask over the recessed underframe strip
       y=0  skirt with the coupler in its notch"""
     x, n = 0, "west"
-    out = [kit.face_layer((x, 0, z), n, liv.underframe, 2) for z in (1, 2, 3)]
+    out = [kit.face_layer((x, 0, z), n, liv.underframe, 3) for z in (1, 2, 3)]
     out += kit.lower_front(x, Livery(body=FRP, underframe=liv.underframe))
     out += [face_halves((x, 2, z), n, liv.band_lo, FRP) for z in (1, 2, 3)]
+    # y=1 corners: FRP in the top half (front-outer octant cut, like the chamfer above), the recessed
+    # underframe strip below, so the corner ends at the sides' skirt line instead of standing as a leg
+    for z, south in ((0, 0), (4, 1)):
+        inner = 1 - south
+        out.append(octants((x, 1, z), {(1, 1, south): FRP, (0, 1, inner): FRP, (1, 1, inner): FRP,
+                                       (1, 0, inner): liv.underframe}))
     for z, south in ((0, 0), (4, 1)):
         inner = 1 - south
         out.append(octants((x, 2, z), {(1, 1, south): liv.band_lo, (1, 0, south): FRP,
                                        (0, 1, inner): liv.band_lo, (0, 0, inner): FRP,
                                        (1, 1, inner): liv.band_lo, (1, 0, inner): FRP}))
-    # corners y=3..5: the windscreen wraps over the inner half; the outer half is the FRP rim, rounded
-    # by leaving its front octant out.
+    # corners y=3..5: the dark windscreen wraps round a 45-degree chamfer, one curved sheet from the
+    # face onto the sides
     k = GLASS_DARK
+    out += kit.front_corners(x, (3, 4), n, k)
+    # y=5 corners: the glass wraps in the bottom half; the yellow band runs round the corner behind it
+    # and the roof steps down over it at the eaves height of the sides
     for z, south in ((0, 0), (4, 1)):
         inner = 1 - south
-        for y in (3, 4, 5):
-            out.append(octants((x, y, z), {(1, 0, south): FRP, (1, 1, south): liv.roof if y == 5 else FRP,
-                                           (0, 0, inner): k, (0, 1, inner): k,
-                                           (1, 0, inner): k, (1, 1, inner): k}))
-    # a full tinted glass block keeps the windscreen flush with its dark corners, as one sheet
+        out.append(octants((x, 5, z), {(0, 0, inner): k, (1, 0, inner): k, (1, 0, south): liv.band_hi,
+                                       (0, 1, inner): liv.roof, (1, 1, inner): liv.roof}))
     out += [kit.place((x, y, z), WINDSCREEN) for y in (3, 4) for z in (1, 2, 3)]
     lit = {"tl": None, "tr": None}
     out += [relief((x, 5, 1), n, k, front=lit, back={"tl": liv.lamp, "tr": liv.tail}),
