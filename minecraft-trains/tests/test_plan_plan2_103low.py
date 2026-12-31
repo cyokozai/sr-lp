@@ -2,6 +2,7 @@
 
 import unittest
 
+from generator import kit
 from generator.build import build_cars, car_grid
 from generator.kit import BOGEY_X, HEIGHT, LENGTH, PANTO_IDS, WIDTH
 from generator.plans import plan2_103low as plan
@@ -66,6 +67,28 @@ class Plan2Test(unittest.TestCase):
         for pattern in (plan.SIDE_CAB, plan.SIDE_MID):
             self.assertEqual(len(pattern), LENGTH)
             self.assertEqual(pattern.count("DD"), 4)
+
+    def front_cells(self, car="car1"):
+        return {p.pos: p for p in self.cars[car] if p.pos[0] == 0 and 1 <= p.pos[2] <= 3}
+
+    def test_face_below_above_and_between_the_windows_is_one_surface(self):
+        # front-most voxel (1/8 units from the face plane x=0) of every face cell, rows y=1..5
+        front = {pos: min(v[0] for v in kit._vox(p.id, dict(p.state)))
+                 for pos, p in self.front_cells().items() if 1 <= pos[1] <= 5}
+        self.assertEqual(len(front), 15)
+        lamp = (0, 5, 2)
+        body = {pos: d for pos, d in front.items() if pos != lamp}
+        self.assertLessEqual(max(body.values()) - min(body.values()), 1, body)
+        self.assertGreaterEqual(min(body.values()), 3, body)
+        # the headlight stands 1/8 to 2/8 proud of the forehead beside it, not a box
+        self.assertIn(front[(0, 5, 1)] - front[lamp], (1, 2), front)
+
+    def test_headlight_is_in_the_forehead_and_not_on_the_roof(self):
+        cells = self.front_cells()
+        def has_lamp(p):
+            return plan.LIV.lamp in (p.material or "") or any(plan.LIV.lamp in m for _, m in p.materials)
+        self.assertTrue(has_lamp(cells[(0, 5, 2)]))
+        self.assertFalse(any(has_lamp(p) for pos, p in cells.items() if pos[1] >= 6))
 
 
 if __name__ == "__main__":

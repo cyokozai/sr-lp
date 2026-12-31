@@ -47,48 +47,57 @@ def sides(pattern, liv):
     return assemble(out, pockets)
 
 
+FACE = 4  # the face plane, in 1/8 behind x=0: level with the middle of the front glass panes
+
+
 def front(liv):
-    """Low-cab 103 face at x=0 (outward normal west; seen from outside, +z is on the right).
-      y=5-6 forehead raked back into the roof; the headlight housing stays flush at z=2
-      y=3-4 three windows, the middle one the widest; chamfered corners
-      y=2   plain face with the tail lamps recessed in the outer bottom quarters
-      y=1   skirt like the sides, the coupler and two brake hoses below"""
+    """Low-cab 103 face at x=0 (outward normal west; seen from outside, +z is on the right). Every row
+    sits on one plane FACE/8 behind the cell front, the plane of the front glass, so the panel under the
+    windows and the forehead read as one flat face with the glass set in it.
+      y=5   forehead: the top half rounds back 1/8; the headlight is a lamp in the middle, 1/8 proud
+      y=3-4 three windows as one band of glass, two thin mullions just behind it
+      y=2   plain face with the tail lamps in the outer bottom quarters
+      y=1   face over the recessed underframe strip; coupler and brake hoses below"""
     x, n, b = 0, "west", liv.body
-    out = kit.lower_front(x, liv)
+    out = [kit.face_halves((x, 1, z), n, b, liv.underframe, FACE, FACE - 2) for z in (1, 2, 3)]
+    out += kit.coupler(x)
     out += [place((x, 0, z), "minecraft:chain", axis="y") for z in (1, 3)]
-    out += kit.front_corners(x, (2, 3, 4), n, b)
-    out += [relief((x, 2, 1), n, b, front={"bl": None}, back={"bl": liv.tail}),
-            cc("block", (x, 2, 2), b),
-            relief((x, 2, 3), n, b, front={"br": None}, back={"br": liv.tail})]
+    out += [stepped_corner((x, y, z), b) for y in (1, 2, 3, 4) for z in (0, 4)]
+    out += [relief((x, 2, 1), n, b, front=OPEN, back={"tl": b, "tr": b, "bl": liv.tail, "br": b}),
+            relief((x, 2, 2), n, b, front=OPEN, back={q: b for q in OPEN}),
+            relief((x, 2, 3), n, b, front=OPEN, back={"tl": b, "tr": b, "bl": b, "br": liv.tail})]
     for y in (3, 4):
-        # The side panes end at their post and turn back (east arm), leaving a sealed slot to the
-        # middle pane; a half-block pillar behind each slot reads as the mullion, so the middle
-        # window (1 block) is wider than the side ones (9/16).
-        out += [place((x, y, 1), FRONT_GLASS, north=True, south=False, east=True, west=False),
-                place((x, y, 2), FRONT_GLASS, north=True, south=True, east=False, west=False),
-                place((x, y, 3), FRONT_GLASS, north=False, south=True, east=True, west=False)]
-        out += [half_column((x + 1, y, 1), n, "right", b), half_column((x + 1, y, 3), n, "left", b)]
-    # forehead: the face rounds back into the roof (top half of y=5 set back 2/8, then a low slope in
-    # the roof colour at y=6); the single headlight sits in a body-coloured hump on the roof edge
-    out += [kit.face_halves((x, 5, z), n, b, b, top_depth=6) for z in (1, 2, 3)]
-    for z, inner in ((0, 1), (4, 0)):
-        out.append(octants((x, 5, z), {(0, 0, inner): b, (1, 0, inner): b, (1, 0, 1 - inner): b}))
-    out += [cc("slope_layer", (x, 6, z), liv.roof, facing="east", half="bottom", layers=2) for z in (1, 3)]
-    out.append(octants((x, 6, 2), {(0, 0, 0): liv.lamp, (0, 0, 1): liv.lamp, (1, 0, 0): b, (1, 0, 1): b,
-                                    (1, 1, 0): b, (1, 1, 1): b}))
+        out += [kit.pane((x, y, z), FRONT_GLASS, "z") for z in (1, 2, 3)]
+        out += [mullion((x + 1, y, 1), "south", b), mullion((x + 1, y, 3), "north", b)]
+    out += [kit.face_halves((x, 5, z), n, b, b, FACE - 1, FACE) for z in (1, 3)]
+    out.append(kit.face_halves((x, 5, 2), n, liv.lamp, b, FACE + 1, FACE))
+    for z, inner in ((0, 1), (4, 0)):  # eaves step (letterboard, roof) set back with the face
+        out.append(octants((x, 5, z), {(1, 0, inner): b, (1, 0, 1 - inner): b, (1, 1, inner): liv.roof}))
+    # the roof rounds down to the forehead in the roof colour
+    out += [cc("slope_layer", (x, 6, z), liv.roof, facing="east", half="bottom", layers=2) for z in (1, 2, 3)]
     # destination roll behind the top of the middle window
     out.append(kit.multi("byte_panel", (x + 1, 4, 2), {"top_left": "white_concrete", "top_right": "white_concrete"},
                          facing=n, top_left=True, top_right=True, bottom_left=False, bottom_right=False))
     return out
 
 
-def half_column(pos, normal, which, material):
-    """Left or right half (seen from outside the face with `normal`) of a cell, full depth."""
-    lp, rp = kit._side_parts(normal)
-    part = lp if which == "left" else rp
-    other = rp if which == "left" else lp
-    return kit.multi("vertical_half_layer", pos, {part: material}, facing=kit.OPPOSITE[normal],
-                     **{part: 8, other: 0})
+OPEN = {"tl": None, "tr": None, "bl": None, "br": None}
+
+
+def stepped_corner(pos, material):
+    """Front corner (z=0 or z=4) rounded by a half-block step: only the back quarter on the inner side,
+    so the face plane runs into it and the side wall turns in half a block at the front."""
+    inner = 1 if pos[2] == 0 else 0
+    return octants(pos, {(1, 0, inner): material, (1, 1, inner): material})
+
+
+def mullion(pos, toward, material, layers=2):
+    """Thin window post: a copycat_vertical_slice, a square column `layers`/8 thick standing in the
+    front corner of the cell on the `toward` side, just behind the glass."""
+    edge = 7 if toward == "south" else 0
+    step = -layers if toward == "south" else layers
+    return kit.oriented("copycats:copycat_vertical_slice", pos, kit.mat(material), layers=str(layers),
+                        solid=[(0, 0, edge), (0, 7, edge)], empty=[(0, 0, edge + step), (layers, 0, edge)])
 
 
 def cab_partition(liv, x=2, material="gray_concrete"):
