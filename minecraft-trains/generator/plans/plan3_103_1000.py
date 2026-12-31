@@ -26,7 +26,7 @@ PLAN = {
     "formation": ["クモハ102", "モハ103", "クハ103"],
 }
 
-LIV = Livery(body="light_gray_concrete", roof="cyan_terracotta", underframe="gray_concrete",
+LIV = Livery(body="light_gray_concrete", roof="polished_andesite", underframe="gray_concrete",
              equipment="black_concrete", band_lo="cyan_concrete", seat="create:blue_seat")
 TRIM = "iron_block"        # stainless trim strip under the front glass
 SIGN = "white_concrete"    # destination display face
@@ -69,7 +69,7 @@ def front(liv):
     # y=4: raised front glass either side; the gangway door's own small window between them
     out += [step_corner((x, 4, z), o, b, b) for z, o in corners.items()]
     out += kit.front_windows(x, (4,), (1, 3), liv)
-    out.append(relief((x, 4, 2), n, b, front={"tl": None, "tr": None}, back={"tl": DOOR_GLASS, "tr": DOOR_GLASS}))
+    out.append(face_halves((x, 4, 2), n, DOOR_GLASS, b, 4, 7))
     # y=5: wide destination display over the door, recessed, framed in black at the ends
     # corners: body in the bottom half; the top half (roof colour) set back with the display
     for z, (_, s_out) in corners.items():
@@ -83,14 +83,12 @@ def front(liv):
 
 
 def skirt(liv, x=0, n="west"):
-    """End beam (top half of y=0, in line with the recessed underframe strip above) and a skirt plate
-    in the bottom half, flush with the face, either side of the coupler. The corners carry only the
-    inner 1/2 cube, so the skirt narrows toward the sides instead of standing on legs."""
-    g, k = liv.underframe, SKIRT
-    out = [relief((x, 0, z), n, k, front={"tl": None, "tr": None}, back={"tl": g, "tr": g}) for z in (1, 3)]
+    """End beam over a low skirt plate, both set back half a block under the face (in line with the
+    recessed underframe strip at y=1), so only the coupler comes out to the face. The corners carry
+    only the inner top 1/2 cube of the beam."""
+    out = [face_halves((x, 0, z), n, liv.underframe, SKIRT, 4, 4) for z in (1, 3)]
     for z, s_out in ((0, 0), (4, 1)):
-        s_in = 1 - s_out
-        out.append(octants((x, 0, z), {(1, 1, s_in): g, (0, 0, s_in): k}))
+        out.append(octants((x, 0, z), {(1, 1, 1 - s_out): liv.underframe}))
     return out
 
 
@@ -126,7 +124,12 @@ def underfloor_kuha(liv):
 
 def interior(pattern, liv):
     poles = [(x, z) for x, c in enumerate(pattern) if c == "P" and x > 3 for z in (1, 3)]
-    return [kit.ceiling(liv), kit.floor(liv), kit.seats(pattern, liv), kit.poles(poles)]
+    return [kit.ceiling(liv), floor(liv), kit.seats(pattern, liv), kit.poles(poles)]
+
+
+def floor(liv):
+    """kit.floor's cells as copycat blocks (the floor shows through the doors and windows)."""
+    return [cc("block", p.pos, p.id) for p in kit.floor(liv)]
 
 
 def lead(liv, underfloor):

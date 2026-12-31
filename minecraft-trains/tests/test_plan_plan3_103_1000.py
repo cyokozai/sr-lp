@@ -4,9 +4,11 @@ import tempfile
 import unittest
 
 from generator import kit
-from generator.build import build_plan
+from generator.blocks import color_of
+from generator.build import build_plan, car_grid
 from generator.plans import plan3_103_1000 as plan
 from generator.shapes import kind_of
+from generator.voxel import U
 
 
 class Plan3Test(unittest.TestCase):
@@ -63,6 +65,24 @@ class Plan3Test(unittest.TestCase):
         for name, car in self.cars.items():
             kinds = {i for i in self.ids(name) if kind_of(i) in ("single", "multi")}
             self.assertGreaterEqual(len(kinds), 8, f"{name}: {sorted(kinds)}")
+
+    def test_copycats_cover_at_least_72_percent_of_the_visible_surface(self):
+        for name in self.cars:
+            self.assertGreaterEqual(self.summary[name]["copycat_share_of_visible_faces"], 0.72, name)
+
+    def test_roof_is_not_darker_than_the_body(self):
+        def lum(block):
+            h = color_of(block).lstrip("#")
+            r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b
+        crown = next(p for p in self.cars["car2"] if p.pos == (30, 6, 2))
+        self.assertGreaterEqual(lum(crown.material), lum(plan.LIV.body))
+
+    def test_skirt_is_set_back_under_the_face(self):
+        # front half of the y=0 row at the face (x=0): only the coupler (z=2) reaches it
+        g = car_grid(self.cars["car1"])
+        reached = {vz // U for vx in range(U // 2) for vy in range(U) for vz in range(5 * U) if g.get(vx, vy, vz)}
+        self.assertEqual(reached, {2})
 
     def test_no_board(self):
         for name in self.cars:
