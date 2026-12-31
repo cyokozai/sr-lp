@@ -83,10 +83,10 @@ def front(liv):
 
 
 def skirt(liv, x=0, n="west"):
-    """End beam over a low skirt plate, both set back half a block under the face (in line with the
-    recessed underframe strip at y=1), so only the coupler comes out to the face. The corners carry
-    only the inner top 1/2 cube of the beam."""
-    out = [face_halves((x, 0, z), n, liv.underframe, SKIRT, 4, 4) for z in (1, 3)]
+    """End beam set back half a block under the face (in line with the recessed underframe strip at
+    y=1) over a skirt plate 1/4 thick behind it, so only the coupler comes out to the face. The corners
+    carry only the inner top 1/2 cube of the beam."""
+    out = [face_halves((x, 0, z), n, liv.underframe, SKIRT, 4, 2) for z in (1, 3)]
     for z, s_out in ((0, 0), (4, 1)):
         out.append(octants((x, 0, z), {(1, 1, 1 - s_out): liv.underframe}))
     return out
@@ -161,7 +161,7 @@ def middle(liv):
         kit.end_wall(liv, x=0, normal="west"),
         kit.end_wall(liv),
         kit.ac_unit(14, 20),
-        kit.panto_base(3, 7),
+        kit.panto_base(3, 7, material="stone"),  # a shade under the roof, not a dark patch
         kit.pantograph(5),
     )
 
