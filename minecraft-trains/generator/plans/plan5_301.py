@@ -19,6 +19,7 @@ PLAN = {
 
 YELLOW = "yellow_concrete"
 DISPLAY = "black_concrete"
+SKIRT = "light_gray_concrete"
 LIV = Livery(body="iron_block", roof="light_gray_concrete", underframe="gray_concrete",
              equipment="black_concrete", band_hi=YELLOW, pillar="iron_block",
              door_header="iron_block", seat="create:green_seat",
@@ -61,6 +62,18 @@ def _corner(pos, side, body, top):
     return kit.octants(pos, cubes)
 
 
+def lower_front(x, liv):
+    """Rows y=0-1 of the face. y=1: plain aluminium flush with the face (a dark strip here read as
+    one black box with the skirt). y=0: the skirt, a light grey 2/8 plate in the top half hanging from
+    the face (z=1..3); the coupler is a beam one block back, showing under the skirt."""
+    out = [kit.face_halves((x, 1, z), "west", liv.body, liv.body) for z in (1, 2, 3)]
+    out += kit.front_corners(x, (1,), "west", liv.body)
+    out += [kit.multi("stacked_half_layer", (x, 0, z), {"positive_layers": SKIRT},
+                      facing="west", positive_layers=2, negative_layers=0) for z in (1, 2, 3)]
+    out += kit.coupler(x + 1)
+    return out
+
+
 def front(liv):
     """301-like face at x=0 (outward normal west; z=0 is on the left as seen from outside).
       y=6  the roof runs out to the face, so its rounded section is the top of the face
@@ -68,10 +81,9 @@ def front(liv):
       y=3-4 gangway door (create:framed_glass_door) flush with the face, framed by posts; the cab
            windows one block back, the corners stepping into them (vertical stairs)
       y=2  yellow band in the top half; headlights and tail lights set into the bottom half
-      y=1  aluminium over the recessed underframe strip; skirt and coupler at y=0"""
+      y=1  aluminium over a flush underframe strip, with the skirt hanging from it at y=0"""
     x, n, b = 0, "west", liv.body
-    out = kit.lower_front(x, liv)
-    out += kit.front_skirt(x, liv, material="light_gray_concrete", layers=2)
+    out = lower_front(x, liv)
     # y=2: band over lamps
     out += [kit.stacked((x, 1, z), "east", b, liv.underframe, 8, 4) for z in (0, 4)]
     out += [_corner((x, 2, 0), "north", b, YELLOW), _corner((x, 2, 4), "south", b, YELLOW)]
@@ -85,7 +97,7 @@ def front(liv):
     # block (x=1); the gangway door is flush
     for y in (3, 4):
         out += [_jamb((x, y, 0), "north", b), _jamb((x, y, 4), "south", b)]
-        out += [_post((x, y, 1), "south", b), _post((x, y, 3), "north", b)]
+        out += [_post((x, y, 1), "south", b, 1), _post((x, y, 3), "north", b, 1)]
         out += [kit.pane((x + 1, y, z), liv.front_glass, "z") for z in (1, 3)]
     out += [kit.place((x, y, 2), "create:framed_glass_door", facing="east", half=h, hinge="left")
             for y, h in ((3, "lower"), (4, "upper"))]
@@ -100,9 +112,10 @@ def front(liv):
     return out
 
 
-def au712(x0, x1, body="smooth_stone", fan="black_concrete", louver="light_gray_concrete"):
-    """Low split air conditioner (AU712-like), x0..x1 inclusive on the roof (y=6, z=1..3): sloped
-    ends and sides, two fan grilles on the top, louvres on the long sides."""
+def au712(x0, x1, body="smooth_stone", fan="black_concrete", louver="smooth_stone"):
+    """Low split air conditioner (AU712-like), x0..x1 inclusive on the roof (y=6, z=1..3): a flat top
+    half a block over the crown (y=7.0), ends and long sides ramping down to it from the crown height
+    (slope_layer 6 runs from 1/2 to 1), two fan grilles flush in the top, louvres on the long sides."""
     out = []
     for x in range(x0, x1 + 1):
         if x in (x0, x1):
@@ -113,7 +126,7 @@ def au712(x0, x1, body="smooth_stone", fan="black_concrete", louver="light_gray_
         out.append(cc("slope_layer", (x, 6, 1), side, facing="south", half="bottom", layers=6))
         out.append(cc("slope_layer", (x, 6, 3), side, facing="north", half="bottom", layers=6))
         top = fan if x in (x0 + 1, x1 - 1) else body
-        out.append(cc("layer", (x, 6, 2), top, facing="up", layers=7))
+        out.append(cc("layer", (x, 6, 2), top, facing="up", layers=8))
     return out
 
 

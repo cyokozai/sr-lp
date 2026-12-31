@@ -8,7 +8,7 @@ from generator.kit import BOGEY_X, LENGTH, bounds_errors
 from generator.plans import plan5_301
 from generator.schematic import VERSIONS, structure
 from generator.shapes import kind_of
-from generator.voxel import exterior_faces
+from generator.voxel import U, exterior_faces
 
 
 class Plan5Test(unittest.TestCase):
@@ -60,6 +60,41 @@ class Plan5Test(unittest.TestCase):
             self.assertGreaterEqual(cc / total, 0.7, name)
             kinds = {p.id for p in car if p.id.startswith("copycats:") and kind_of(p.id) in ("single", "multi")}
             self.assertGreaterEqual(len(kinds), 8, f"{name}: {sorted(kinds)}")
+
+    def _top(self, g, vx, vz):
+        return max((y for y in range(g.sy) if g.get(vx, y, vz)), default=-1)
+
+    def test_air_conditioners_are_low_flat_boxes_with_lower_ends(self):
+        g = car_grid(self.cars["car1"])
+        for x0, x1 in ((8, 12), (21, 25)):
+            def tops(xs, zs):
+                return [self._top(g, vx, vz) for x in xs for vx in range(x * U, (x + 1) * U)
+                        for vz in range(zs[0] * U, (zs[-1] + 1) * U)]
+            middle, ends = tops(range(x0 + 1, x1), (2,)), tops((x0, x1), (1, 2, 3))
+            self.assertEqual(len(set(t for t in middle)), 1, (x0, sorted(set(middle))))
+            self.assertLessEqual(max(ends), max(middle), (x0, max(ends), max(middle)))
+            crown = int(6.5 * U) - 1
+            self.assertLessEqual(max(middle) - crown, U // 2, (x0, max(middle)))
+
+    def test_front_skirt_hangs_from_the_body_without_a_gap(self):
+        for name, mirror in (("car1", False), ("car3", True)):
+            g = car_grid(self.cars[name])
+            sx = g.sx
+            for vx in range(U):
+                gx = sx - 1 - vx if mirror else vx
+                for vz in range(g.sz):
+                    for vy in range(U):
+                        if g.get(gx, vy, vz):
+                            run = all(g.get(gx, y, vz) for y in range(vy, U + 1))
+                            self.assertTrue(run, (name, vx, vy, vz))
+
+    def test_posts_beside_the_gangway_door_are_thin(self):
+        g = car_grid(self.cars["car1"])
+        for y in (3, 4):
+            for z in (1, 3):
+                zs = {vz for vx in range(U) for vy in range(y * U, (y + 1) * U)
+                      for vz in range(z * U, (z + 1) * U) if g.get(vx, vy, vz)}
+                self.assertLessEqual(len(zs), 2, (y, z, sorted(zs)))
 
 
 if __name__ == "__main__":
