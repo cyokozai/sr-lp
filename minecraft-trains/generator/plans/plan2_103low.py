@@ -73,8 +73,8 @@ def front(liv):
     out.append(kit.face_halves((x, 5, 2), n, liv.lamp, b, FACE + 1, FACE))
     for z, inner in ((0, 1), (4, 0)):  # eaves step (letterboard, roof) set back with the face
         out.append(octants((x, 5, z), {(1, 0, inner): b, (1, 0, 1 - inner): b, (1, 1, inner): liv.roof}))
-    # the roof rounds down to the forehead in the roof colour
-    out += [cc("slope_layer", (x, 6, z), liv.roof, facing="east", half="bottom", layers=2) for z in (1, 2, 3)]
+    # the roof ends at x=1 and the forehead rounds up into it: a full-depth roof cell at x=0 would
+    # overhang the face by half a block like a visor
     # destination roll behind the top of the middle window
     out.append(kit.multi("byte_panel", (x + 1, 4, 2), {"top_left": "white_concrete", "top_right": "white_concrete"},
                          facing=n, top_left=True, top_right=True, bottom_left=False, bottom_right=False))
