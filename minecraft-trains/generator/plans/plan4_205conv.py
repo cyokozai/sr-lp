@@ -60,10 +60,11 @@ def front(liv):
                                        (0, 1, inner): liv.band_lo, (0, 0, inner): FRP,
                                        (1, 1, inner): liv.band_lo, (1, 0, inner): FRP}))
     out += [corner((x, y, z), k) for y in (3, 4) for z in (0, 4)]
-    # y=5 corners: the dark sheet wraps in the bottom half, the roof steps down over it at the eaves
-    for z, south in ((0, 0), (4, 1)):
-        inner = 1 - south
-        out.append(octants((x, 5, z), {(0, 0, inner): k, (1, 0, inner): k, (1, 0, south): k,
+    # y=5 corners: the dark sheet ends in the inner half under the roof, so the corner steps in above
+    # the chamfer instead of standing out as a cube on the side
+    for z in (0, 4):
+        inner = 1 if z == 0 else 0
+        out.append(octants((x, 5, z), {(0, 0, inner): k, (1, 0, inner): k,
                                        (0, 1, inner): liv.roof, (1, 1, inner): liv.roof}))
     out += [face_layer((x, y, z), n, k, 2) for y in (3, 4) for z in (1, 2, 3)]
     out += [relief((x, 5, 1), n, k, front={"tl": liv.lamp, "tr": liv.tail}),
