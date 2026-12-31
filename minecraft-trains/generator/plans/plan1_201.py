@@ -6,7 +6,7 @@ a pillar, a two-cell window, a pillar, a door-pocket window.
 """
 
 from .. import kit
-from ..kit import Livery, assemble, cc, chamfer, face_halves, face_layer, face_panel, octants, relief
+from ..kit import Livery, assemble, cc, face_halves, face_layer, octants
 
 PLAN = {
     "id": "plan1_201",
@@ -34,43 +34,40 @@ OPEN = {"tl": None, "tr": None, "bl": None, "br": None}
 
 
 def front(liv):
-    """201-like face at x=0, one flat plane like the real car. Seen from outside (left = z0):
-      y6   the roof's own profile ends at the face
-      y5   black band: tail+head lamp units at the outer top; run-number display under the left unit,
-           the destination display right of centre; stepped corners under the gutter line
-      y3-4 chamfered black corners; the driver's window z1 and the big window z2-z3 (different glass, so
-           the game draws the seam between them)
-      y1-2 vermilion, flush; y1 carries the side's recessed underframe strip round the front
-      y0   coupler and a skirt with slanted ends
-    The windows are full tinted glass blocks so the glass is flush with the black panel; a pane would
-    sit half a block back and turn the vermilion below into a ledge."""
-    x, k, lamp, tail, white = 0, liv.face, liv.lamp, liv.tail, "white_concrete"
-    out = kit.lower_front(x, liv)
-    out += kit.front_corners(x, (2,), N, liv.body)
-    out += [cc("block", (x, 2, z), liv.body) for z in (1, 2, 3)]
+    """201-like face at x=0: one flat plane from the skirt line to the roof, like the real car.
+    Seen from outside (left = z0):
+      y3-5 one black surface: a black panel under the windows (y3), so no vermilion sill shows through
+           the glass; the driver's window z1 and the big window z2-z3 at y4 (tinted glass, black
+           behind it so the glass reads as part of the panel); at the top the two head lamps over the
+           window corners, the run-number display under the left lamp and the destination display
+           right of centre, each set 1/8 into the panel
+      y1-2 vermilion, flush with the black above
+      y1-4 one chamfer at each corner, vermilion under the black; at y5 it steps in half blocks under the roof
+      y0   a thin half-height skirt either side of a slender coupler"""
+    x, k, lamp, white = 0, liv.face, liv.lamp, "white_concrete"
+    out = [cc("block", (x, y, z), liv.body) for y in (1, 2) for z in (1, 2, 3)]
+    out += kit.front_corners(x, (1, 2), N, liv.body)
     out += kit.front_corners(x, (3, 4), N, k)
-    out += [kit.place((x, y, 1), DRIVER_GLASS) for y in (3, 4)]
-    out += [kit.place((x, y, z), FRONT_GLASS) for y in (3, 4) for z in (2, 3)]
-    out += [relief((x, 5, 1), N, k, front={"tl": None, "tr": None, "br": None}, back={"tl": tail, "tr": lamp, "br": white}),
-            relief((x, 5, 2), N, k, front={"br": None}, back={"br": white}),
-            relief((x, 5, 3), N, k, front={"tl": None, "tr": None, "bl": None}, back={"tl": lamp, "tr": tail, "bl": white})]
-    # y5 corners: black stepped like the chamfer below up to the gutter line, roof colour behind
-    for z, south_in in ((0, 1), (4, 0)):
-        out.append(octants((x, 5, z), {(1, 0, south_in): k, (1, 0, 1 - south_in): k, (0, 0, south_in): k,
-                                       (1, 1, south_in): liv.roof}))
-    out += kit.front_skirt(x, liv, N, layers=3)
-    out += kit.coupler(x)
+    for z, o in ((0, 0), (4, 1)):  # top corner: the chamfer stepped in half blocks, roof over it
+        i = 1 - o
+        out.append(octants((x, 5, z), {(0, 0, i): k, (1, 0, i): k, (1, 0, o): k,
+                                       (0, 1, i): liv.roof, (1, 1, i): liv.roof}))
+    out += [cc("block", (x, 3, z), k) for z in (1, 2, 3)]
+    out.append(kit.place((x, 4, 1), DRIVER_GLASS))
+    out += [kit.place((x, 4, z), FRONT_GLASS) for z in (2, 3)]
+    out += [face_layer((x + 1, 4, z), N, k, 1) for z in (1, 2, 3)]
+    out += [face_halves((x, 5, 1), N, lamp, "gray_concrete", 7, 7),
+            face_halves((x, 5, 2), N, k, white, 8, 7),
+            face_halves((x, 5, 3), N, lamp, white, 7, 7)]
+    out += [skirt_plate((x, 0, z), liv.underframe) for z in (1, 3)]
+    out.append(kit.place((x, 0, 2), "minecraft:chain", axis="x"))
     return out
 
 
-def cab_interior(liv):
-    """Dark cab (x1-2) behind the front glass, as the real cab reads through tinted glass. The wall
-    behind it has no door: the crew door on the side is the way in."""
-    k = "black_concrete"
-    out = [face_layer((3, y, z), N, k, 1) for y in (2, 3, 4) for z in (1, 2, 3)]
-    out += [cc("block", (x, 1, z), k) for x in (1, 2) for z in (1, 2, 3)]
-    out += [face_layer((x, 5, z), "up", k, 2) for x in (1, 2) for z in (1, 2, 3)]
-    return out
+def skirt_plate(pos, material):
+    """3/16-thick plate on the upper half of the front face of the cell, hanging from the body."""
+    return kit.oriented("copycats:copycat_half_panel", pos, material,
+                        solid=[(0, 4, 0), (0, 7, 0), (0, 4, 7), (0, 7, 7)], empty=[(0, 0, 0), (3, 5, 3)])
 
 
 def ac_unit(x0, x1, liv):
@@ -109,14 +106,6 @@ def pantograph(x):
     out += [cc("flat_pane", (px, 7, 2), frame, axis="y") for px in (x - 1, x + 1)]
     out += [cc("flat_pane", (x, 7, z), frame, axis="y") for z in (1, 2, 3)]
     return out
-
-
-def roof_fittings_kuha():
-    """Train-radio aerial and signal flare at the cab end: half-block stubs on the roof."""
-    r = LIV.roof
-    low = {(e, 0, s): r for e in (0, 1) for s in (0, 1)}
-    return [octants((2, 6, 1), {**low, (1, 1, 1): "black_concrete"}),
-            octants((3, 6, 3), {**low, (0, 1, 0): "red_concrete"})]
 
 
 def underfloor_kuha():
@@ -160,14 +149,12 @@ def kuha():
         kit.seats(SIDE_KUHA, liv),
         poles(),
         kit.cab(),
-        cab_interior(liv),
         kit.bogies(),
         underfloor_kuha(),
         front(liv),
         kit.end_wall(liv),
         kit.coupler(34),
         ac_unit(14, 21, liv),
-        roof_fittings_kuha(),
     )
 
 

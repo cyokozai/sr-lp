@@ -111,5 +111,76 @@ class Plan1FaceTest(unittest.TestCase):
                 self.assertNotIn("glass", " ".join(materials_at(self.car, (1, y, z))), (y, z))
 
 
+def cell(placements, pos):
+    for p in placements:
+        if p.pos == pos:
+            return p
+    return None
+
+
+def solid_voxels(p):
+    """Voxels (0..7 per axis, x=0 is the outer face at the front) the block at p fills."""
+    from generator.shapes import SHAPES, voxels
+    if p is None:
+        return set()
+    if p.id not in SHAPES:
+        return {(a, b, c) for a in range(8) for b in range(8) for c in range(8)}
+    return set(voxels(p.id, p.props))
+
+
+def setback(placements, pos):
+    """Per face voxel (y, z) on the front plane, how far (in 1/8) the cell's surface sits behind x=0."""
+    vox = solid_voxels(cell(placements, pos))
+    out = {}
+    for vx, vy, vz in vox:
+        out[(vy, vz)] = min(out.get((vy, vz), 8), vx)
+    return {(vy, vz): out.get((vy, vz), 8) for vy in range(8) for vz in range(8)}
+
+
+class Plan1FaceShapeTest(unittest.TestCase):
+    """What main chat saw in car1_end_front_iso.png: a bumper, a face of loose boxes, a box on the
+    roof, a heavy skirt. Each is read from the shapes of the lead car (x=0 is its front)."""
+
+    @classmethod
+    def setUpClass(cls):
+        from generator.plans import plan1_201
+        cls.car = plan1_201.build("car1")
+
+    def test_lower_half_is_flush_with_the_black_face_so_it_is_not_a_bumper(self):
+        for y in (1, 2):
+            for z in (1, 2, 3):
+                self.assertEqual(max(setback(self.car, (0, y, z)).values()), 0, (y, z))
+
+    def test_black_face_is_one_plane_with_lamps_and_displays_in_fine_steps(self):
+        for y in (3, 4, 5):
+            for z in (1, 2, 3):
+                self.assertLessEqual(max(setback(self.car, (0, y, z)).values()), 3, (y, z))
+
+    def test_corners_are_one_chamfer_from_the_skirt_line_to_the_gutter(self):
+        for z in (0, 4):
+            ids = {cell(self.car, (0, y, z)).id for y in range(1, 5)}
+            self.assertEqual(ids, {"copycats:copycat_vertical_slope"}, z)
+
+    def test_glass_is_backed_by_black_so_the_face_reads_as_one_dark_surface(self):
+        for z in (1, 2, 3):
+            self.assertEqual(materials_at(self.car, (0, 3, z)), {"minecraft:black_concrete"}, z)
+            self.assertIn("glass", cell(self.car, (0, 4, z)).id, z)
+            self.assertEqual(materials_at(self.car, (1, 4, z)), {"minecraft:black_concrete"}, z)
+
+    def test_no_loose_boxes_on_the_roof_over_the_cab(self):
+        for x in range(0, 8):
+            for z in range(5):
+                mats = materials_at(self.car, (x, 6, z))
+                self.assertFalse(mats & {"minecraft:black_concrete", "minecraft:red_concrete"}, (x, z, mats))
+
+    def test_skirt_is_thin_and_the_coupler_slender(self):
+        for z in (0, 1, 3, 4):
+            vox = solid_voxels(cell(self.car, (0, 0, z)))
+            self.assertLessEqual(max((v[0] for v in vox), default=-1) + 1, 2, z)
+        coupler = cell(self.car, (0, 0, 2))
+        self.assertEqual(coupler.id, "minecraft:chain")
+        self.assertEqual(coupler.props["axis"], "x")
+
+
 if __name__ == "__main__":
     unittest.main()
