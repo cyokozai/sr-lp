@@ -6,9 +6,17 @@ import unittest
 from generator.build import build_all
 from generator.kit import BOGEY_X, HEIGHT, LENGTH, PANTO_IDS, WIDTH
 from generator.nbt import read_gzip
+from generator.shapes import voxels
 from generator.plans import plan4_205conv as plan
 
 PID = "plan4_205conv"
+
+
+def painted(p):
+    """{voxel (0..7 each): material} of a placement, for copycats and plain blocks alike."""
+    tags = voxels(p.id, p.props)
+    mats = dict(p.materials)
+    return {v: mats.get(t, p.material or p.id) for v, t in tags.items()}
 
 
 class Plan4Test(unittest.TestCase):
@@ -78,6 +86,48 @@ class Plan4Test(unittest.TestCase):
     def test_no_board(self):
         for car in self.cars.values():
             self.assertFalse(any(p.id == "copycats:copycat_board" for p in car))
+
+    def at(self, car, pos):
+        return next((p for p in self.cars[car] if p.pos == pos), None)
+
+    def test_windscreen_and_lamp_row_are_one_dark_flush_sheet(self):
+        # y=3..5 across the face: every cell reaches the face plane (voxel x=0) and is dark or a lamp,
+        # so the lamp row and the screen read as one surface instead of a lip over a hole
+        lit = {"minecraft:glowstone", "minecraft:red_concrete", "minecraft:orange_concrete"}
+        for y in (3, 4, 5):
+            for z in (1, 2, 3):
+                p = self.at("car1", (0, y, z))
+                face = {m for v, m in painted(p).items() if v[0] == 0}
+                self.assertTrue(face, (y, z, p))
+                self.assertTrue(face <= {"minecraft:black_concrete"} | lit, (y, z, face))
+
+    def test_front_corners_close_against_the_face(self):
+        # the corner cell's face toward the middle of the front is full, so no gap opens beside the sheet
+        for car, x in (("car1", 0), ("car3", 34)):
+            for y in (3, 4):
+                for z, edge in ((0, 7), (4, 0)):
+                    vox = painted(self.at(car, (x, y, z)))
+                    self.assertGreaterEqual(sum(1 for v in vox if v[2] == edge and v[1] == 3), 7, (car, y, z))
+
+    def test_band_under_the_windscreen_is_flush_with_the_screen(self):
+        for z in (1, 2, 3):
+            band = painted(self.at("car1", (0, 2, z)))
+            self.assertTrue(any(v[0] == 0 and m == "minecraft:light_blue_concrete" for v, m in band.items()))
+
+    def test_yellow_band_over_the_side_windows_is_thin_and_flush(self):
+        for x in range(2, 33):
+            for z, outer in ((0, 0), (4, 7)):
+                yellow = [v for v, m in painted(self.at("car1", (x, 5, z))).items() if m == "minecraft:yellow_concrete"]
+                self.assertTrue(yellow, (x, z))
+                self.assertLessEqual(max(v[1] for v in yellow) + 1, 2, (x, z))  # at most 2/8 tall
+                self.assertTrue(any(v[2] == outer for v in yellow), (x, z))      # on the side face
+
+    def test_front_skirt_is_a_thin_plate(self):
+        for z in (1, 3):
+            vox = painted(self.at("car1", (0, 0, z)))
+            self.assertTrue(vox)
+            self.assertLessEqual(max(v[0] for v in vox) + 1, 2, z)   # at most 2/8 deep
+            self.assertLessEqual(len({v[1] for v in vox}), 4, z)    # at most half a block tall
 
 
 if __name__ == "__main__":

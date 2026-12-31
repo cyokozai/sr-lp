@@ -8,7 +8,7 @@ as the 1100 sets); the single-arm pantograph sits on the クモハ.
 """
 
 from .. import kit
-from ..kit import Livery, assemble, cc, chamfer, face_halves, octants, relief
+from ..kit import Livery, assemble, cc, face_halves, face_layer, octants, relief
 
 PLAN = {
     "id": "plan4_205conv",
@@ -20,9 +20,8 @@ PLAN = {
 }
 
 FRP = "white_concrete"          # the moulded front mask
-GLASS_DARK = "black_concrete"   # the windscreen where it wraps round the corners
+GLASS_DARK = "black_concrete"   # the windscreen: one dark sheet with the lamps, as the real tinted screen
 LED = "orange_concrete"
-WINDSCREEN = "minecraft:tinted_glass"  # reads as one dark sheet, as the real tinted screen
 
 LIV = Livery(body="iron_block", roof="smooth_stone", band_lo="light_blue_concrete", band_hi="yellow_concrete",
              underframe="gray_concrete", door_header="iron_block", seat="create:light_blue_seat")
@@ -37,13 +36,16 @@ SIDE_CAB = "." + "dP" + SIDE_MID[3:]
 def front(liv):
     """Converted face at x=0 (outward normal west; seen from outside, z=0 is on the left).
       y=6  roof brow sloping down to the face
-      y=5  inside the windscreen: head and tail lights in the top corners, LED display at the centre
-      y=3-4 the windscreen (dark panes) wrapping round chamfered dark corners
-      y=2  FRP mask with the blue band in its top half, stepped round corners
+      y=3-5 one flush dark sheet: the windscreen, with the head and tail lights in its top corners and
+           the LED display at its top centre inlaid in the same plane; 45-degree dark corners wrap it
+           onto the sides
+      y=2  FRP mask with the blue band in its top half, flush with the sheet, stepped round corners
       y=1  FRP mask over the recessed underframe strip
-      y=0  skirt with the coupler in its notch"""
+      y=0  a thin skirt plate under the floor, the coupler in the middle"""
     x, n = 0, "west"
-    out = [kit.face_layer((x, 0, z), n, liv.underframe, 3) for z in (1, 2, 3)]
+    k = GLASS_DARK
+    out = [kit.oriented("copycats:copycat_half_panel", (x, 0, z), liv.underframe,
+                        solid=[(0, 7, 3), (0, 4, 3)], empty=[(2, 7, 3), (0, 3, 3)]) for z in (1, 3)]
     out += kit.lower_front(x, Livery(body=FRP, underframe=liv.underframe))
     out += [face_halves((x, 2, z), n, liv.band_lo, FRP) for z in (1, 2, 3)]
     # y=1 corners: FRP in the top half (front-outer octant cut, like the chamfer above), the recessed
@@ -57,22 +59,38 @@ def front(liv):
         out.append(octants((x, 2, z), {(1, 1, south): liv.band_lo, (1, 0, south): FRP,
                                        (0, 1, inner): liv.band_lo, (0, 0, inner): FRP,
                                        (1, 1, inner): liv.band_lo, (1, 0, inner): FRP}))
-    # corners y=3..5: the dark windscreen wraps round a 45-degree chamfer, one curved sheet from the
-    # face onto the sides
-    k = GLASS_DARK
-    out += kit.front_corners(x, (3, 4), n, k)
-    # y=5 corners: the glass wraps in the bottom half; the yellow band runs round the corner behind it
-    # and the roof steps down over it at the eaves height of the sides
+    out += [corner((x, y, z), k) for y in (3, 4) for z in (0, 4)]
+    # y=5 corners: the dark sheet wraps in the bottom half, the roof steps down over it at the eaves
     for z, south in ((0, 0), (4, 1)):
         inner = 1 - south
-        out.append(octants((x, 5, z), {(0, 0, inner): k, (1, 0, inner): k, (1, 0, south): liv.band_hi,
+        out.append(octants((x, 5, z), {(0, 0, inner): k, (1, 0, inner): k, (1, 0, south): k,
                                        (0, 1, inner): liv.roof, (1, 1, inner): liv.roof}))
-    out += [kit.place((x, y, z), WINDSCREEN) for y in (3, 4) for z in (1, 2, 3)]
-    lit = {"tl": None, "tr": None}
-    out += [relief((x, 5, 1), n, k, front=lit, back={"tl": liv.lamp, "tr": liv.tail}),
-            relief((x, 5, 2), n, k, front=lit, back={"tl": LED, "tr": LED}),
-            relief((x, 5, 3), n, k, front=lit, back={"tl": liv.tail, "tr": liv.lamp})]
+    out += [face_layer((x, y, z), n, k, 2) for y in (3, 4) for z in (1, 2, 3)]
+    out += [relief((x, 5, 1), n, k, front={"tl": liv.lamp, "tr": liv.tail}),
+            relief((x, 5, 2), n, k, front={"tl": LED, "tr": LED}),
+            relief((x, 5, 3), n, k, front={"tl": liv.tail, "tr": liv.lamp})]
     out += [cc("slope_layer", (x, 6, z), liv.roof, facing="east", half="bottom", layers=2) for z in (1, 2, 3)]
+    return out
+
+
+def corner(pos, material):
+    """45-degree front corner at x=0 for z=0 or z=4, with its full faces against the face cell next
+    to it and against the side behind it. kit.chamfer() picks the same state for both sides and leaves
+    the z=4 corner open toward z=3, so the voxels are pinned down here."""
+    x, y, z = pos
+    edge, far = (7, 1) if z == 0 else (0, 6)
+    return kit.oriented("copycats:copycat_vertical_slope", pos, material,
+                        solid=[(7, 3, edge), (1, 3, edge), (7, 3, far)], empty=[(0, 3, 7 - edge)])
+
+
+def eaves(liv, x0=1, x1=33):
+    """y=5 over the side windows: a thin yellow band (2/8 tall) on the side face, the roof behind it.
+    Replaces kit.roof's half-block letterboard, which read as a thick ledge."""
+    out = []
+    for z in (0, 4):
+        outer, inner = ("negative_layers", "positive_layers") if z == 0 else ("positive_layers", "negative_layers")
+        out += [kit.multi("half_layer", (x, 5, z), {outer: liv.band_hi, inner: liv.roof}, axis="z", half="bottom",
+                          **{outer: 2, inner: 8}) for x in range(x0, x1 + 1)]
     return out
 
 
@@ -143,7 +161,7 @@ def car_end(liv, x=34, normal="east"):
 
 def body(pattern, liv):
     return [kit.side_wall(pattern, "north", liv), kit.side_wall(pattern, "south", liv),
-            kit.roof(liv), kit.ceiling(liv), kit.floor(liv), kit.seats(pattern, liv),
+            kit.roof(liv), eaves(liv), kit.ceiling(liv), kit.floor(liv), kit.seats(pattern, liv),
             kit.poles([(x, z) for x in (2, 5, 11, 14, 20, 23, 29, 32) for z in (1, 3)]), kit.bogies()]
 
 
