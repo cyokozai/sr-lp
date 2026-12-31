@@ -88,10 +88,10 @@ class Plan5Test(unittest.TestCase):
                             run = all(g.get(gx, y, vz) for y in range(vy, U + 1))
                             self.assertTrue(run, (name, vx, vy, vz))
 
-    def test_posts_beside_the_gangway_door_are_thin(self):
+    def test_pillars_around_the_cab_windows_are_thin_seen_from_the_front(self):
         g = car_grid(self.cars["car1"])
         for y in (3, 4):
-            for z in (1, 3):
+            for z in (0, 1, 3, 4):
                 zs = {vz for vx in range(U) for vy in range(y * U, (y + 1) * U)
                       for vz in range(z * U, (z + 1) * U) if g.get(vx, vy, vz)}
                 self.assertLessEqual(len(zs), 2, (y, z, sorted(zs)))

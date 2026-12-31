@@ -42,10 +42,10 @@ def _post(pos, toward_z, material, layers=3):
 
 
 def _jamb(pos, side, material):
-    """Front corner beside a recessed window: a vertical 45-degree slope with the inner front corner
-    cut away, so the jamb slants from the corner of the face back to the cab glass (the 301's windows
-    are set into the face with slanted sides)."""
-    return kit.chamfer(pos, ("west", "south" if side == "north" else "north"), material)
+    """Front corner beside a recessed window: a 2/8 plate on the side face. The side stays closed and,
+    seen from the front, the corner pillar is 2/8 wide (a 45-degree chamfer here read as a thick white
+    column); the cab glass and crew door one block back show through."""
+    return kit.face_layer(pos, side, material, layers=2)
 
 
 def _corner(pos, side, body, top):
@@ -78,8 +78,8 @@ def front(liv):
     """301-like face at x=0 (outward normal west; z=0 is on the left as seen from outside).
       y=6  the roof runs out to the face, so its rounded section is the top of the face
       y=5  aluminium header: destination display over the door, run number over the left window
-      y=3-4 gangway door (create:framed_glass_door) flush with the face, framed by posts; the cab
-           windows one block back, the corners stepping into them (vertical stairs)
+      y=3-4 gangway door (create:framed_glass_door) flush with the face, framed by 1/8 posts; the cab
+           windows one block back, behind 2/8 corner pillars
       y=2  yellow band in the top half; headlights and tail lights set into the bottom half
       y=1  aluminium over a flush underframe strip, with the skirt hanging from it at y=0"""
     x, n, b = 0, "west", liv.body
@@ -93,8 +93,8 @@ def front(liv):
             relief((x, 2, 2), n, b, front=band),
             relief((x, 2, 3), n, b, front={**band, "bl": None, "br": None},
                    back={"bl": liv.tail, "br": liv.lamp})]
-    # y=3-4: stepped jambs at the corners and posts beside the door frame the cab glass, set back a
-    # block (x=1); the gangway door is flush
+    # y=3-4: thin corner pillars and posts beside the door frame the cab glass, set back a block
+    # (x=1); the gangway door is flush
     for y in (3, 4):
         out += [_jamb((x, y, 0), "north", b), _jamb((x, y, 4), "south", b)]
         out += [_post((x, y, 1), "south", b, 1), _post((x, y, 3), "north", b, 1)]
