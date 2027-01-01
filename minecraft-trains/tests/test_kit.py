@@ -3,7 +3,7 @@
 import unittest
 
 from generator import kit
-from generator.kit import Livery, cc, chamfer, face_panel, mirror_x, place, turn
+from generator.kit import Livery, assemble, cc, chamfer, face_panel, mirror_x, place, turn
 from generator.plans import sample
 from generator.shapes import voxels
 from generator.voxel import build_grid
@@ -128,6 +128,22 @@ class PartsTest(unittest.TestCase):
         self.assertEqual(kit.bounds_errors(kit.pantograph(10)), [])
         self.assertTrue(kit.bounds_errors([place((0, 7, 0), "minecraft:stone")]))
 
+    def test_copycat_above_y6_passes_when_it_hangs_on_the_roof_and_is_narrow(self):
+        base = kit.panto_base(8, 12)
+        post = [cc("vertical_slice", (10, 7, 2), "iron_block", facing="north", layers=2)]
+        bridge = [cc("layer", (10, 6, 2), "gray_concrete", facing="up", layers=8)]
+        self.assertEqual(kit.bounds_errors(assemble(base, bridge, post)), [])
+
+    def test_loose_copycat_at_y7_is_refused(self):
+        base = kit.panto_base(8, 12)
+        loose = [cc("layer", (10, 7, 2), "iron_block", facing="up", layers=1)]  # 6/8 above the base top
+        self.assertTrue(any("y=6" in e for e in kit.bounds_errors(base + loose)))
+
+    def test_wide_copycat_strip_above_y6_is_refused(self):
+        row = [cc("layer", (x, 6, 2), "gray_concrete", facing="up", layers=8) for x in range(2, 9)]
+        strip = [cc("layer", (x, 7, 2), "iron_block", facing="up", layers=1) for x in range(2, 9)]
+        self.assertTrue(any("wide" in e for e in kit.bounds_errors(row + strip)))
+
     def test_underfloor_refuses_boxes_on_a_bogey(self):
         with self.assertRaises(ValueError):
             kit.underfloor([(5, 7, 2, 4, "gray_concrete")])
@@ -136,6 +152,79 @@ class PartsTest(unittest.TestCase):
         doors = [p for p in kit.side_wall(sample.SIDE, "north", LIV)
                  if p.id == "create:train_door" and p.props["half"] == "lower" and p.pos[0] in (5, 6)]
         self.assertEqual([p.props["hinge"] for p in sorted(doors, key=lambda p: p.pos)], ["left", "right"])
+
+
+def side_profile(placements, z):
+    """{y voxel: sorted x voxels} of the cells at column z, seen along z."""
+    rows = {}
+    for p in placements:
+        if p.pos[2] != z:
+            continue
+        for vx, vy, _ in vox(p):
+            rows.setdefault(p.pos[1] * 8 + vy, set()).add(p.pos[0] * 8 + vx)
+    return {y: sorted(xs) for y, xs in rows.items()}
+
+
+class DiamondPantographTest(unittest.TestCase):
+    X = 10
+
+    @classmethod
+    def setUpClass(cls):
+        cls.panto = kit.diamond_pantograph(cls.X)
+        cls.high = [p for p in cls.panto if p.pos[1] >= kit.HEIGHT]
+
+    def test_it_is_one_piece_from_the_base_to_the_shoe(self):
+        comps = kit.voxel_components(self.panto)
+        self.assertEqual(len(comps), 1, [sorted(c)[:3] for c in comps])
+        ys = {v[1] for v in comps[0]}
+        self.assertLessEqual(min(ys), 6 * 8 + 1)        # the base on the roof
+        self.assertGreaterEqual(max(ys), 8 * 8 + 6)     # the shoe tops out at y=8.75 or higher
+        self.assertLess(max(ys), 9 * 8 + 4)             # and under y=9.5
+
+    def test_each_side_frame_reads_as_a_diamond_from_the_side(self):
+        for z in (1, 3):
+            prof = side_profile(self.high, z)
+            ys = sorted(prof)
+            span = {y: prof[y][-1] - prof[y][0] + 1 for y in ys}
+            widest = max(span.values())
+            mids = [y for y in ys if span[y] == widest]
+            lo, hi = min(mids), max(mids)
+            self.assertTrue(ys[0] < lo and hi < ys[-1], (z, span))
+            below = [span[y] for y in ys if y <= lo]
+            above = [span[y] for y in ys if y >= hi]
+            self.assertEqual(below, sorted(below), (z, "narrows toward the foot", span))
+            self.assertEqual(above, sorted(above, reverse=True), (z, "narrows toward the top", span))
+            self.assertGreaterEqual(widest, 3 * 8, z)
+            for y in mids:                              # open in the middle
+                xs = prof[y]
+                self.assertLess(len(xs), widest // 2, (z, y, xs))
+
+    def test_members_are_thin(self):
+        for p in self.high:
+            self.assertLessEqual(len(vox(p)), 512 * 3 // 8, (p.pos, p.id, p.state))
+            self.assertNotIn(p.id, ("copycats:copycat_block", "minecraft:iron_bars"))
+
+    def test_shoe_spans_nearly_the_car_width(self):
+        top = max(p.pos[1] for p in self.high)
+        zs = {p.pos[2] for p in self.high if p.pos[1] == top}
+        self.assertGreaterEqual(len(zs), 4)
+
+    def test_materials_are_grey_and_never_glass(self):
+        for p in self.panto:
+            for m in [p.material] + [v for _, v in p.materials]:
+                if m:
+                    self.assertNotIn("glass", m)
+            self.assertNotEqual(p.id, "copycats:copycat_board")
+
+    def test_it_passes_the_bounds_and_stays_within_five_blocks(self):
+        self.assertEqual(kit.bounds_errors(self.panto), [])
+        xs = {p.pos[0] for p in self.high}
+        self.assertLessEqual(max(xs) - min(xs) + 1, 5)
+
+    def test_sample_car_with_the_pantograph_is_one_piece(self):
+        car = assemble(sample.build("car1"), self.panto)
+        comps = kit.voxel_components([p for p in car if p.id != "create:small_bogey"])
+        self.assertEqual(len(comps), 1, [sorted(c)[:3] for c in comps if len(c) < 1000])
 
 
 if __name__ == "__main__":
