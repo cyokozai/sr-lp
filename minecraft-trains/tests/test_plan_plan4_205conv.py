@@ -6,7 +6,7 @@ import unittest
 from generator.build import build_all
 from generator.kit import BOGEY_X, HEIGHT, LENGTH, PANTO_IDS, WIDTH
 from generator.nbt import read_gzip
-from generator.shapes import voxels
+from generator.shapes import SHAPES, voxels
 from generator.plans import plan4_205conv as plan
 
 PID = "plan4_205conv"
@@ -122,13 +122,34 @@ class Plan4Test(unittest.TestCase):
                 self.assertLessEqual(max(v[1] for v in yellow) + 1, 2, (x, z))  # at most 2/8 tall
                 self.assertTrue(any(v[2] == outer for v in yellow), (x, z))      # on the side face
 
-    def test_front_skirt_is_a_thin_plate(self):
+    def test_front_skirt_is_at_most_half_a_block_tall(self):
         for z in (1, 3):
             vox = painted(self.at("car1", (0, 0, z)))
             self.assertTrue(vox)
-            self.assertLessEqual(max(v[0] for v in vox) + 1, 2, z)   # at most 2/8 deep
             self.assertLessEqual(len({v[1] for v in vox}), 4, z)    # at most half a block tall
 
+    def test_nothing_hangs_loose_from_the_body(self):
+        # every voxel of every placement (bogeys excepted: Create seats them on the rail) must be linked
+        # through faces to the one big body, so no coupler, hose head, tank or pantograph floats
+        for name, car in self.cars.items():
+            cells = set()
+            for p in car:
+                if p.id == "create:small_bogey":
+                    continue
+                x, y, z = p.pos
+                tags = voxels(p.id, p.props) if p.id in SHAPES else [
+                    (a, b, c) for a in range(8) for b in range(8) for c in range(8)]
+                cells |= {(x * 8 + a, y * 8 + b, z * 8 + c) for a, b, c in tags}
+            start = next(iter(cells))
+            seen, todo = {start}, [start]
+            while todo:
+                x, y, z = todo.pop()
+                for n in ((x + 1, y, z), (x - 1, y, z), (x, y + 1, z), (x, y - 1, z), (x, y, z + 1), (x, y, z - 1)):
+                    if n in cells and n not in seen:
+                        seen.add(n)
+                        todo.append(n)
+            loose = sorted(cells - seen)
+            self.assertEqual(loose, [], (name, len(loose), loose[:3]))
 
 if __name__ == "__main__":
     unittest.main()

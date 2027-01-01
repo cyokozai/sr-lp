@@ -41,12 +41,13 @@ def front(liv):
            onto the sides
       y=2  FRP mask with the blue band in its top half, flush with the sheet, stepped round corners
       y=1  FRP mask over the recessed underframe strip
-      y=0  a thin skirt plate under the floor, the coupler in the middle"""
+      y=0  a half-block skirt slab under the floor, the coupler in the middle on a hanger"""
     x, n = 0, "west"
     k = GLASS_DARK
-    out = [kit.oriented("copycats:copycat_half_panel", (x, 0, z), liv.underframe,
-                        solid=[(0, 7, 3), (0, 4, 3)], empty=[(2, 7, 3), (0, 3, 3)]) for z in (1, 3)]
+    # y=0: a half-block skirt slab under the face, full depth so it meets the recessed underframe above it
+    out = [octants((x, 0, z), {(a, 1, c): liv.underframe for a in (0, 1) for c in (0, 1)}) for z in (1, 3)]
     out += kit.lower_front(x, Livery(body=FRP, underframe=liv.underframe))
+    out.append(cc("layer", (x + 1, 0, 2), "gray_concrete", facing="down", layers=3))  # coupler hanger
     out += [face_halves((x, 2, z), n, liv.band_lo, FRP) for z in (1, 2, 3)]
     # y=1 corners: FRP in the top half (front-outer octant cut, like the chamfer above), the recessed
     # underframe strip below, so the corner ends at the sides' skirt line instead of standing as a leg
@@ -104,7 +105,7 @@ def ps33(x, frame="light_gray_concrete", arm="gray_concrete"):
     out = [cc("layer", (bx, 6, z), frame, facing="up", layers=5) for bx in (x, x + 3) for z in (1, 3)]
     out += [cc("layer", (x, 6, 2), arm, facing="up", layers=6),
             cc("slope_layer", (x + 1, 6, 2), arm, facing="east", half="bottom", layers=7),
-            cc("layer", (x + 2, 6, 2), arm, facing="up", layers=7),
+            cc("layer", (x + 2, 6, 2), arm, facing="up", layers=8),
             cc("slope_layer", (x + 3, 6, 2), arm, facing="west", half="bottom", layers=7)]
     out += [kit.place((x - 1, 6, z), "minecraft:end_rod", facing="up") for z in (1, 3)]
     out += [kit.place((x + 2, 7, z), "minecraft:iron_trapdoor", facing="north", half="bottom", open=False)
@@ -146,16 +147,22 @@ def underfloor(rows):
         elif kind == "grille":
             out += [cc("fence", (x, 0, z), rest[0], east=x < x1, west=x > x0, north=False, south=False) for x in xs]
         elif kind == "tank":
-            out += [cc("beam", (x, 0, z), L, axis="x") for x in xs]
+            mid = (x0 + x1) // 2   # the middle cell is a strap hung from the floor, the rest are the tank
+            out += [cc("layer", (x, 0, z), L, facing="down", layers=4) if x == mid
+                    else cc("beam", (x, 0, z), L, axis="x") for x in xs]
     return out
 
 
 def car_end(liv, x=34, normal="east"):
     """Gangway end (kit.end_wall) with the coupler and the jumper and air hose heads hanging under the
-    end beam on both sides of it."""
+    end beam on both sides of it. The coupler stub hangs from a short strap one cell inside, and the
+    jumper boxes are half a block deep so they meet the underframe above."""
     east = 1 if normal == "east" else 0
+    inside = x - 1 if normal == "east" else x + 1
     out = kit.end_wall(liv, x=x, normal=normal) + kit.coupler(x, normal=normal)
+    out.append(cc("layer", (inside, 0, 2), "gray_concrete", facing="down", layers=3))
     out += [octants((x, 0, z), {(east, 1, 0): "black_concrete", (east, 1, 1): "black_concrete",
+                                (1 - east, 1, 0): "black_concrete", (1 - east, 1, 1): "black_concrete",
                                 (east, 0, 1 - z // 3): "gray_concrete"}) for z in (1, 3)]
     return out
 
