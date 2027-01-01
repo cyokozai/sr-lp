@@ -93,6 +93,44 @@ class SampleOutputsTest(unittest.TestCase):
         with open(self.path("renders", "sample", "car1_sheet.png"), "rb") as f:
             self.assertEqual(f.read(8), b"\x89PNG\r\n\x1a\n")
 
+    def test_layer_plans_cover_every_layer_of_the_car(self):
+        s = read_gzip(self.path("schematics", "1.21.1", "sample_car1.nbt"))
+        top = max(7, max(b["pos"][1] for b in s["blocks"]) + 1)  # y=0..6, and y>=7 when a pantograph is there
+        pngs = sorted(n for n in os.listdir(self.path("renders", "sample")) if "_layer_" in n)
+        csvs = sorted(os.listdir(self.path("layers")))
+        self.assertEqual(pngs, sorted(f"car1_layer_y{k}.png" for k in range(top)))
+        self.assertEqual(csvs, sorted(f"sample_car1_y{k}.csv" for k in range(top)))
+        with open(self.path("renders", "sample", "car1_layer_y2.png"), "rb") as f:
+            self.assertEqual(f.read(8), b"\x89PNG\r\n\x1a\n")
+
+    def test_layer_csv_cells_match_the_schematic(self):
+        # read independently from the .nbt the cannon prints: every block once, at its x/z, with its
+        # id, full blockstate and copycat material(s)
+        import csv
+        s = read_gzip(self.path("schematics", "1.21.1", "sample_car1.nbt"))
+        expected = {}
+        for b in s["blocks"]:
+            entry = s["palette"][b["state"]]
+            state = ",".join(f"{k}={v}" for k, v in sorted(entry.get("Properties", {}).items()))
+            nbt = b.get("nbt", {})
+            if "Material" in nbt:
+                mat = nbt["Material"]["Name"]
+            else:
+                mat = ",".join(f"{part}={d['material']['Name']}" for part, d in sorted(nbt.get("material_data", {}).items()))
+            expected[tuple(b["pos"])] = f"{entry['Name']}[{state}] {mat}".strip()
+        got = {}
+        for name in os.listdir(self.path("layers")):
+            y = int(name.rsplit("_y", 1)[1][:-4])
+            with open(self.path("layers", name), encoding="utf-8", newline="") as f:
+                rows = list(csv.reader(f))
+            self.assertEqual(rows[0], ["z\\x"] + [str(x) for x in range(35)])
+            self.assertEqual([r[0] for r in rows[1:]], [str(z) for z in range(5)])
+            for z, r in enumerate(rows[1:]):
+                for x, cell in enumerate(r[1:]):
+                    if cell:
+                        got[(x, y, z)] = cell
+        self.assertEqual(got, expected)
+
     def test_rebuild_is_byte_identical(self):
         with tempfile.TemporaryDirectory() as other:
             build_all(other, only=["sample"], renders=False)
