@@ -93,38 +93,44 @@ def ac_unit(x0, x1, liv):
     return out
 
 
+PANTO_HALF = 3  # the base runs from x-3 to x+3: seven blocks, about 4 m, the length of a folded PS21
+
+
 def panto_plan(cx, cz):
-    """Top half of base cell (cx 0..4 along the car, cz 0..2 across) per 1/2-block quarter (east, south):
-    "frame" on the outline of a diamond whose points sit on the centre line at both ends, "frame" on the
-    cross bar under the shoe, "insulator" in the four outer corners, None elsewhere."""
+    """Top half of base cell (cx along the car from its west end, cz 0..2 across) per 1/2-block quarter
+    (east, south): "frame" on the outline of a diamond whose points sit on the centre line at both ends,
+    "web" inside it, "insulator" in the four outer corners, None elsewhere."""
+    n = 2 * PANTO_HALF + 1  # base length in blocks
     out = {}
     for e in (0, 1):
         for s in (0, 1):
             u, v = 2 * cx + e, 2 * cz + s
-            d = abs(u + 0.5 - 5) / 5 + abs(v + 0.5 - 3) / 3
-            if u in (0, 9) and v in (0, 5):
+            d = abs(u + 0.5 - n) / n + abs(v + 0.5 - 3) / 3
+            if u in (0, 2 * n - 1) and v in (0, 5):
                 out[(e, s)] = "insulator"
-            elif 0.7 < d <= 1 or cx == 2:
+            elif 0.7 < d <= 1:
                 out[(e, s)] = "frame"
+            elif d <= 0.7:
+                out[(e, s)] = "web"
             else:
                 out[(e, s)] = None
     return out
 
 
 def pantograph(x):
-    """PS21-like diamond pantograph, lowered, seen mostly from above (x-2..x+2, z1..3):
+    """PS21-like diamond pantograph, lowered, seen mostly from above (x-3..x+3, z1..3):
       y6  bottom half: a dark base plate at the crown. Top half, in 1/2 blocks (panto_plan): the folded
-          upper and lower frames in metal grey as a diamond outline, a cross bar at x, and four white
-          insulators in the corners
-      y7  the collector shoe across the car at x, a thin plate lying on the cross bar"""
-    base, frame, insulator = "gray_concrete", "iron_block", "white_concrete"
-    tops = {"frame": frame, "insulator": insulator}
+          upper and lower frames as a raised diamond, its outline in bright metal and the folded
+          lattice inside it in grey, and four white insulators in the corners
+      y7  the collector shoe across the car at x, a thin plate lying on the diamond"""
+    base, frame, web, insulator = "gray_concrete", "iron_block", "light_gray_concrete", "white_concrete"
+    tops = {"frame": frame, "web": web, "insulator": insulator}
     out = []
-    for cx in range(5):
+    for cx in range(2 * PANTO_HALF + 1):
         for cz in range(3):
             parts = {(e, 0, s): base for e in (0, 1) for s in (0, 1)}
             parts.update({(e, 1, s): tops[t] for (e, s), t in panto_plan(cx, cz).items() if t})
-            out.append(octants((x - 2 + cx, 6, 1 + cz), parts))
+            out.append(octants((x - PANTO_HALF + cx, 6, 1 + cz), parts))
     out += [kit.place((x, 7, z), "minecraft:iron_trapdoor", facing="north", half="bottom", open=False)
             for z in (1, 2, 3)]
     return out
@@ -195,7 +201,7 @@ def moha():
         kit.end_wall(liv, x=0, normal="west"),
         kit.end_wall(liv),
         ac_unit(14, 21, liv),
-        roof_conduit(list(range(1, 3)) + list(range(8, 14))),
+        roof_conduit([1] + list(range(9, 14))),
         pantograph(5),
         coupler(0), coupler(34),
     )

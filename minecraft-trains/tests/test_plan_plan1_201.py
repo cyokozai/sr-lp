@@ -250,23 +250,23 @@ class Plan1RoofTest(unittest.TestCase):
         xs = sorted({x for x, y, z in self.high})
         mid = (xs[0] + xs[-1]) // 2
         raised = set()
-        for px in range(mid - 2, mid + 3):
+        for px in range(mid - 5, mid + 6):
             for z in (1, 2, 3):
                 p = cell(self.car, (px, 6, z))
+                mats = dict(p.materials)
+                if "minecraft:gray_concrete" not in mats.values():
+                    continue  # not the pantograph base
                 for vx, vy, vz in solid_voxels(p):
-                    if vy >= 4:
-                        raised.add((2 * px + vx // 4, 2 * z + vz // 4))
-                white = {m for _, m in p.materials if "white" in m}
-                if white:
-                    raised -= {(2 * px + e, 2 * z + s) for e in (0, 1) for s in (0, 1)
-                               if dict(p.materials).get(f"top_{'south' if s else 'north'}{'east' if e else 'west'}") in white}
+                    e, s = vx // 4, vz // 4
+                    if vy >= 4 and "white" not in mats.get(f"top_{'south' if s else 'north'}{'east' if e else 'west'}", ""):
+                        raised.add((2 * px + e, 2 * z + s))
         us = sorted({u for u, _ in raised})
         lo, hi = us[0], us[-1]
         self.assertEqual({v for u, v in raised if u in (lo, hi)}, {4, 5}, raised)
         self.assertEqual({v for u, v in raised if u == 2 * mid}, set(range(2, 8)), raised)
+        self.assertGreater(hi - lo, 8, "the diamond is longer than it is wide")
         self.assertEqual(raised, {(lo + hi - u, v) for u, v in raised})
         self.assertEqual(raised, {(u, 9 - v) for u, v in raised})
-        self.assertNotIn((lo + 2, 4), raised, "the diamond is an outline, not a filled patch")
         shoe = {z for (x, y, z) in self.high if x == mid}
         self.assertEqual(shoe, {1, 2, 3})
 
