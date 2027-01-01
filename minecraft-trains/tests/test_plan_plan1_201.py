@@ -5,7 +5,8 @@ import tempfile
 import unittest
 
 from generator.build import build_all
-from generator.kit import PANTO_IDS
+from generator import kit
+from generator.kit import raised_errors
 from generator.nbt import read_gzip
 
 PID = "plan1_201"
@@ -39,7 +40,7 @@ class Plan1Test(unittest.TestCase):
         for c, s in self.cars.items():
             for (x, y, z), name, _ in blocks_of(s):
                 self.assertTrue(0 <= x < 35 and 0 <= z < 5, (c, x, y, z, name))
-                self.assertTrue(y < 7 or name in PANTO_IDS, (c, x, y, z, name))
+            self.assertEqual(raised_errors([(tuple(p), n, dict(st)) for p, n, st in blocks_of(s)]), [], c)
             self.assertLess(len(s["blocks"]), 2048, c)
 
     def test_bogies_sit_at_x6_and_x28(self):
@@ -184,33 +185,10 @@ class Plan1FaceShapeTest(unittest.TestCase):
 
 
 def voxel_components(placements):
-    """6-connected components of the car at 1/8 resolution, as a list of sets of cell positions.
+    """6-connected pieces of the car at 1/8 resolution (kit.voxel_components), as sets of cell positions.
     The bogies are left out: Create carries the body on them, they are not part of its silhouette."""
-    solid = set()
-    for p in placements:
-        if p.id == "create:small_bogey":
-            continue
-        x, y, z = p.pos
-        for vx, vy, vz in solid_voxels(p):
-            solid.add(((x * 8 + vx) * 128 + (y * 8 + vy)) * 128 + (z * 8 + vz))
-    steps = (128 * 128, -128 * 128, 128, -128, 1, -1)
-    seen, comps = set(), []
-    for start in solid:
-        if start in seen:
-            continue
-        seen.add(start)
-        stack, cells = [start], set()
-        while stack:
-            v = stack.pop()
-            cells.add((v // 16384 // 8, v // 128 % 128 // 8, v % 128 // 8))
-            for d in steps:
-                n = v + d
-                if n in solid and n not in seen and abs(n % 128 - v % 128) <= 1 \
-                        and abs(n // 128 % 128 - v // 128 % 128) <= 1:
-                    seen.add(n)
-                    stack.append(n)
-        comps.append(cells)
-    return comps
+    comps = kit.voxel_components([p for p in placements if p.id != "create:small_bogey"])
+    return [{(x // 8, y // 8, z // 8) for x, y, z in comp} for comp in comps]
 
 
 class Plan1FloatingTest(unittest.TestCase):
@@ -234,17 +212,14 @@ class Plan1RoofTest(unittest.TestCase):
         cls.high = {p.pos: p for p in cls.car if p.pos[1] >= 7}
 
     def test_only_pantograph_parts_go_above_the_body_and_none_is_black(self):
-        """(b)(c): the body stays in y<=6; y>=7 holds pantograph parts only."""
-        from generator.kit import PANTO_IDS
+        """(b)(c): the body stays in y<=6; y>=7 holds the pantograph only (kit.raised_errors)."""
         self.assertTrue(self.high)
         for pos, p in self.high.items():
-            self.assertIn(p.id, PANTO_IDS, pos)
-            self.assertNotIn("black", p.material or "", pos)
+            for m in [p.material] + [v for _, v in p.materials]:
+                self.assertNotIn("black", m or "", pos)
         from generator.plans import plan1_201
         for c in CARS:
-            for p in plan1_201.build(c):
-                if p.id not in PANTO_IDS:
-                    self.assertLessEqual(p.pos[1], 6, (c, p.pos, p.id))
+            self.assertEqual(kit.bounds_errors(plan1_201.build(c)), [], c)
 
     def test_pantograph_is_one_piece_with_the_body(self):
         """(a): no loose lump among the pantograph voxels; they join the base and the body."""
@@ -256,18 +231,19 @@ class Plan1RoofTest(unittest.TestCase):
 
     def test_each_side_frame_reads_as_a_diamond_from_the_side(self):
         """Seen along z, the frame at z1 (and z3) is narrow at its foot and its top, widest between them,
-        open in the middle, and reaches y8 or higher."""
+        open in the middle, and reaches y8 or higher. Measured on the 1/8 voxels, rows below the shoe."""
         for fz in (1, 3):
             rows = {}
             for (x, y, z), p in self.high.items():
-                if z == fz and p.id == "minecraft:iron_bars":
-                    rows.setdefault(y, set()).add(x)
+                if z == fz and y <= 8:
+                    for vx, vy, _ in solid_voxels(p):
+                        rows.setdefault(y * 8 + vy, set()).add(x * 8 + vx)
             ys = sorted(rows)
-            self.assertGreaterEqual(ys[-1], 8, rows)
+            self.assertGreaterEqual(ys[-1], 8 * 8, rows)
             widths = [max(rows[y]) - min(rows[y]) + 1 for y in ys]
             widest = max(widths)
-            self.assertLess(widths[0], widest, rows)
-            self.assertLess(widths[-1], widest, rows)
+            self.assertLess(widths[0], widest)
+            self.assertLess(widths[-1], widest)
             knee = ys[widths.index(widest)]
             self.assertNotIn(min(rows[knee]) + widest // 2, rows[knee], "the diamond has no open middle")
             mids = {(min(r) + max(r)) / 2 for r in rows.values()}
@@ -275,8 +251,7 @@ class Plan1RoofTest(unittest.TestCase):
 
     def test_shoe_lies_across_the_whole_car_on_top(self):
         top = max(y for x, y, z in self.high)
-        shoe_z = {z for (x, y, z), p in self.high.items() if y == top and p.id == "copycats:copycat_flat_pane"}
-        self.assertEqual(shoe_z, {0, 2, 4})
+        self.assertEqual({z for x, y, z in self.high if y == top}, {0, 1, 2, 3, 4})
 
     def test_cooler_is_one_colour_with_sloped_ends(self):
         roof_mats = {"minecraft:light_gray_concrete"}
