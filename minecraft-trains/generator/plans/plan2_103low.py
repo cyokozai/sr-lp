@@ -107,25 +107,39 @@ def coupler(x, material="gray_concrete", box="black_concrete"):
             cc("layer", (x + inward, 0, 2), box, facing="down", layers=6)]
 
 
+# PS16 diamond seen from the side, one row per y from y=7 up (x offset -2..+2 from PANTO_X). Each
+# frame cell is an iron-bars lattice; the rows join face to face, so the stepped rhombus is one piece.
+DIAMOND = {7: ".###.", 8: "##.##", 9: ".#S#."}  # S: collector shoe across the car
+
+
 def pantograph(x, frame="gray_concrete", insulator="white_concrete"):
-    """Lowered PS16 diamond on the roof centre, x-2..x+2, z=1 and z=3 are its two side frames.
-      y=6  base frame: 2/8 rails along both sides (z=1, z=3) and cross members at the ends, the roof
-           crown left showing between them; four insulators as 2/8 posts at the outer corners, each
-           standing in the corner next to the frame so the post and the frame are one piece
-      y=7  the folded lower arms rest as flat plates on the insulators (x-2, x+2), the lattice rises
-           from them (iron bars, x-1, x+1) to the collector shoe across the car at x (top of y=7).
-    Seen from the side it climbs from both ends to the shoe: the top half of a flattened diamond."""
+    """Raised-low PS16 diamond on the roof centre, x-2..x+2; z=1 and z=3 carry its two side frames.
+      y=6    base frame: 2/8 rails along both sides and cross members at the ends, the roof crown left
+             showing between them; four insulators as 2/8 posts at the outer corners, each in the
+             corner next to the frame. In the middle of each rail a lattice post lifts the diamond.
+      y=7-9  the diamond: a stepped rhombus of lattice (DIAMOND), open in the middle, its side corners
+             at y=8 and its top at y=9, where the collector shoe runs across the car with its horns
+             reaching out over the eaves (z=0..4)."""
     out = [cc("layer", (px, 6, z), frame, facing="up", layers=2) for px in range(x - 2, x + 3) for z in (1, 3)]
     out += [cc("layer", (px, 6, 2), frame, facing="up", layers=2) for px in (x - 2, x + 2)]
     for px in (x - 2, x + 2):
         for z in (1, 3):
             out.append(post((px, 6, z), toward=(x - px, 2 - z), material=insulator))
-            out.append(place((px, 7, z), "minecraft:iron_trapdoor", facing="north", half="bottom", open=False))
-    for px in (x - 1, x + 1):
-        for z in (1, 3):
-            out.append(place((px, 7, z), "minecraft:iron_bars", east=True, west=True, north=False, south=False))
-    out += [place((x, 7, z), "minecraft:iron_trapdoor", facing="north", half="top", open=False) for z in (1, 2, 3)]
+    out += [bars((x, 6, z), east=True, west=True) for z in (1, 3)]
+    for y, row in DIAMOND.items():
+        for i, c in enumerate(row):
+            px = x - 2 + i
+            if c == "#":
+                out += [bars((px, y, z), east=row[i + 1:i + 2] in ("#", "S"), west=i > 0 and row[i - 1] in "#S")
+                        for z in (1, 3)]
+            elif c == "S":
+                out += [place((px, y, z), "minecraft:iron_trapdoor", facing="north", half="top", open=False)
+                        for z in range(kit.WIDTH)]
     return out
+
+
+def bars(pos, east, west):
+    return place(pos, "minecraft:iron_bars", east=east, west=west, north=False, south=False)
 
 
 def post(pos, toward, material, layers=2):

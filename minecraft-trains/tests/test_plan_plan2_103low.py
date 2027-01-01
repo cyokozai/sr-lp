@@ -133,21 +133,34 @@ class ConnectedTest(unittest.TestCase):
         panto = groups[0]
         ys = {v[1] for v in panto}
         self.assertEqual(min(ys), (HEIGHT - 1) * 8, "reaches down to the base plate on the roof")
-        self.assertEqual(max(ys), (HEIGHT + 1) * 8 - 1, "the shoe is at the top of y=7")
+        self.assertIn(max(ys) // 8, (8, 9), "the shoe is at y=8..9")
         above = {v for g in groups for v in g if v[1] >= HEIGHT * 8}
         self.assertLessEqual(above, panto, "every part above the roof hangs on the base")
 
-    def test_pantograph_rises_from_both_ends_to_the_shoe_like_a_lowered_diamond(self):
-        top = {}
+    def test_pantograph_is_a_diamond_seen_from_the_side(self):
+        top, bottom = {}, {}
         for x, y, _ in self.panto_voxels()[0]:
             if y >= HEIGHT * 8:
                 top[x // 8] = max(top.get(x // 8, 0), y)
-        xs = sorted(top)
-        self.assertEqual(xs, list(range(plan.PANTO_X - 2, plan.PANTO_X + 3)), top)
-        heights = [top[x] for x in xs]
-        self.assertEqual(heights, heights[::-1], "symmetric")
-        self.assertLess(heights[0], heights[1], "lower at the ends")
-        self.assertLessEqual(heights[1], heights[2], "highest at the shoe")
+                bottom[x // 8] = min(bottom.get(x // 8, 99), y)
+        p = plan.PANTO_X
+        self.assertEqual(sorted(top), list(range(p - 2, p + 3)), top)
+        for d in (1, 2):
+            self.assertEqual(top[p - d], top[p + d], "symmetric")
+            self.assertEqual(bottom[p - d], bottom[p + d], "symmetric")
+        self.assertLess(top[p - 2], top[p - 1], "the side corners are lower than the top")
+        self.assertGreater(bottom[p - 2], bottom[p - 1], "and higher than the bottom")
+        inside = {(p, y, z) for y in range(HEIGHT, HEIGHT + 3) for z in (1, 3)}
+        held = {q.pos for q in self.cars["car2"]}
+        self.assertTrue(any(c not in held for c in inside), "the diamond is open in the middle")
+
+    def test_only_the_pantograph_rises_above_the_body(self):
+        panto = {q.pos for q in plan.pantograph(plan.PANTO_X)}
+        for name, car in self.cars.items():
+            high = {q.pos for q in car if q.pos[1] >= HEIGHT}
+            self.assertLessEqual(high, panto, name)
+            body = [q for q in car if q.pos not in panto]
+            self.assertLessEqual(max(q.pos[1] for q in body), HEIGHT - 1, name)
 
 
 if __name__ == "__main__":
