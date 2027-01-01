@@ -5,7 +5,8 @@ Usage (from minecraft-trains/):  python -m generator [--out out] [--plan sample]
 Outputs per plan:
   out/schematics/<version>/<plan>_car<N>.nbt and <plan>_set.nbt
   out/bom/<plan>.csv and out/bom/summary.json
-  out/renders/<plan>/*.png
+  out/renders/<plan>/*.png  (car<N>_layer_y<k>.png: one layer seen from above, to build by counting)
+  out/layers/<plan>_car<N>_y<k>.csv  (the same layer as a grid: block id, blockstate, material per cell)
   out/geometry/<plan>.json  (1/8-block boxes for the design canvas)
 """
 
@@ -13,13 +14,15 @@ import argparse
 import csv
 import json
 import os
+from collections import Counter
 
+from .blocks import color_of
 from .bom import NOTES, bom
 from .checks import MAX_FILE_BYTES, validate
 from .kit import HEIGHT, LENGTH, WIDTH, bounds_errors
 from .nbt import write_gzip
 from .plans import load_plans
-from .render import render, row, stack
+from .render import layer_plan, render, row, stack
 from .schematic import DEFAULT_VERSIONS, PITCH, VERSIONS, structure
 from .voxel import U, build_grid, exterior_faces, greedy_boxes
 
@@ -80,6 +83,67 @@ def geometry(plan, cars):
             "boxes": greedy_boxes(g),
         })
     return out
+
+
+def describe(p):
+    """A placement as the layer plans name it: 'id[k=v,...] material', every blockstate key spelled out,
+    multistate materials as part=material."""
+    state = ",".join(f"{k}={v}" for k, v in p.state)
+    if p.material:
+        mat = p.material
+    else:
+        mat = ",".join(f"{part}={m}" for part, m in sorted(p.materials))
+    return f"{p.id}[{state}] {mat}".strip()
+
+
+def _plan_colour(p):
+    if p.material:
+        return color_of(p.material)
+    if p.materials:
+        return color_of(Counter(m for _, m in p.materials).most_common(1)[0][0])
+    return color_of(p.id)
+
+
+def layers(car):
+    """({y: {(x, z): description}}, {description: (code, hex colour)}) of one car. Codes are numbered in
+    build order (bottom layer first, then z, then x) and are the same on every layer of the car."""
+    by_y, legend = {}, {}
+    top = max(HEIGHT, max(p.pos[1] for p in car) + 1)
+    for y in range(top):
+        by_y[y] = {}
+    for p in sorted(car, key=lambda q: (q.pos[1], q.pos[2], q.pos[0])):
+        x, y, z = p.pos
+        d = describe(p)
+        if (x, z) in by_y[y]:
+            raise BuildError(f"two blocks at {p.pos}: {by_y[y][(x, z)]} and {d}")
+        by_y[y][(x, z)] = d
+        legend.setdefault(d, (len(legend) + 1, _plan_colour(p)))
+    return by_y, legend
+
+
+def write_layers(pid, cars, csv_root, png_root=None):
+    os.makedirs(csv_root, exist_ok=True)
+    written = []
+    for name, car in cars.items():
+        by_y, legend = layers(car)
+        for y, cells in by_y.items():
+            path = os.path.join(csv_root, f"{pid}_{name}_y{y}.csv")
+            with open(path, "w", encoding="utf-8", newline="") as f:
+                w = csv.writer(f)
+                w.writerow(["z\\x"] + list(range(LENGTH)))
+                for z in range(WIDTH):
+                    w.writerow([z] + [cells.get((x, z), "") for x in range(LENGTH)])
+            written.append(path)
+            if png_root is None:
+                continue
+            entries = [(code, tuple(int(hx[i:i + 2], 16) for i in (1, 3, 5)), d.replace("minecraft:", ""))
+                       for d, (code, hx) in legend.items()]
+            img = layer_plan({xz: legend[d][0] for xz, d in cells.items()}, entries, (LENGTH, WIDTH),
+                             f"{pid} {name} y={y}  top view, north (z=0) up, x to the right")
+            path = os.path.join(png_root, f"{name}_layer_y{y}.png")
+            img.save(path)
+            written.append(path)
+    return written
 
 
 def write_renders(root, cars, sections=(1, 17)):
@@ -145,6 +209,7 @@ def build_plan(plan, out_root, versions=DEFAULT_VERSIONS, renders=True):
         json.dump(geometry(plan, cars), f, ensure_ascii=False, separators=(",", ":"))
     pngs = write_renders(os.path.join(out_root, "renders", pid), cars, plan.PLAN.get("sections", (1, 17))) \
         if renders else []
+    write_layers(pid, cars, os.path.join(out_root, "layers"), os.path.join(out_root, "renders", pid) if renders else None)
     return {"plan": {k: plan.PLAN[k] for k in ("id", "title", "base", "concept", "formation")}, **scopes}, files, pngs
 
 

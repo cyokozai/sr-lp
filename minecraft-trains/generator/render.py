@@ -444,3 +444,106 @@ def row(images, gap=10):
             out.px[b:b + im.w * 3] = im.px[a:a + im.w * 3]
         x += im.w + gap
     return out
+
+
+# 3x5 capitals, digits and the punctuation of block ids and blockstates, for the layer plans.
+_GLYPHS = {
+    "0": "###|#.#|#.#|#.#|###", "1": ".#.|##.|.#.|.#.|###", "2": "###|..#|###|#..|###",
+    "3": "###|..#|.##|..#|###", "4": "#.#|#.#|###|..#|..#", "5": "###|#..|###|..#|###",
+    "6": "###|#..|###|#.#|###", "7": "###|..#|.#.|.#.|.#.", "8": "###|#.#|###|#.#|###",
+    "9": "###|#.#|###|..#|###",
+    "A": ".#.|#.#|###|#.#|#.#", "B": "##.|#.#|##.|#.#|##.", "C": ".##|#..|#..|#..|.##",
+    "D": "##.|#.#|#.#|#.#|##.", "E": "###|#..|##.|#..|###", "F": "###|#..|##.|#..|#..",
+    "G": ".##|#..|#.#|#.#|.##", "H": "#.#|#.#|###|#.#|#.#", "I": "###|.#.|.#.|.#.|###",
+    "J": "..#|..#|..#|#.#|.#.", "K": "#.#|#.#|##.|#.#|#.#", "L": "#..|#..|#..|#..|###",
+    "M": "#.#|###|###|#.#|#.#", "N": "##.|#.#|#.#|#.#|#.#", "O": ".#.|#.#|#.#|#.#|.#.",
+    "P": "##.|#.#|##.|#..|#..", "Q": ".#.|#.#|#.#|##.|.##", "R": "##.|#.#|##.|#.#|#.#",
+    "S": ".##|#..|.#.|..#|##.", "T": "###|.#.|.#.|.#.|.#.", "U": "#.#|#.#|#.#|#.#|###",
+    "V": "#.#|#.#|#.#|#.#|.#.", "W": "#.#|#.#|###|###|#.#", "X": "#.#|#.#|.#.|#.#|#.#",
+    "Y": "#.#|#.#|.#.|.#.|.#.", "Z": "###|..#|.#.|#..|###",
+    " ": "...|...|...|...|...", ":": "...|.#.|...|.#.|...", "_": "...|...|...|...|###",
+    "=": "...|###|...|###|...", ",": "...|...|...|.#.|#..", "[": "##.|#..|#..|#..|##.",
+    "]": ".##|..#|..#|..#|.##", "-": "...|...|###|...|...", ".": "...|...|...|...|.#.",
+    "/": "..#|..#|.#.|#..|#..", "(": ".#.|#..|#..|#..|.#.", ")": ".#.|..#|..#|..#|.#.",
+    "+": "...|.#.|###|.#.|...", "#": "#.#|###|#.#|###|#.#", "<": "..#|.#.|#..|.#.|..#",
+    ">": "#..|.#.|..#|.#.|#..",
+}
+TEXT_K = 2                  # pixels per font dot
+ADVANCE = 4 * TEXT_K        # 3 dots and a gap
+LINE = 7 * TEXT_K
+CELL = 24                   # pixels per block in a layer plan
+GRID = (205, 205, 205)
+GRID5 = (120, 120, 120)     # every 5 blocks, to count along the car
+INK = (30, 30, 30)
+
+
+def text_width(s):
+    return len(s) * ADVANCE
+
+
+def text(img, x, y, s, rgb=INK):
+    """Draw s in capitals with its top left at (x, y). A character the font lacks raises ValueError."""
+    for i, ch in enumerate(s.upper()):
+        rows = _GLYPHS.get(ch)
+        if rows is None:
+            raise ValueError(f"no glyph for {ch!r} in {s!r}")
+        for r, bits in enumerate(rows.split("|")):
+            for c, bit in enumerate(bits):
+                if bit == "#":
+                    for dy in range(TEXT_K):
+                        for dx in range(TEXT_K):
+                            img.set(x + i * ADVANCE + c * TEXT_K + dx, y + r * TEXT_K + dy, rgb)
+
+
+def _fill(img, x0, y0, w, h, rgb):
+    for y in range(y0, y0 + h):
+        for x in range(x0, x0 + w):
+            img.set(x, y, rgb)
+
+
+def _ink_on(rgb):
+    return INK if 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] > 110 else (245, 245, 245)
+
+
+def layer_plan(cells, legend, size, title):
+    """One layer of a car seen from above, to build by counting blocks.
+
+    cells {(x, z): code}; legend [(code, rgb, label)]; size (length, width) in blocks. North (z=0) is at
+    the top and x runs to the right, as in the top view. Each cell is filled with its block's colour and
+    carries its legend code. x is numbered above and below the grid, z on the left, with a darker line
+    every 5 blocks. The legend lists the codes that occur in this layer."""
+    colour = {code: rgb for code, rgb, _ in legend}
+    used = [e for e in legend if e[0] in set(cells.values())]
+    sx, sz = size
+    left, top = 3 * ADVANCE + 6, 2 * LINE + 10
+    gw, gh = sx * CELL, sz * CELL
+    width = max(left + gw, text_width(title), *(CELL + 12 + text_width(label) for _, _, label in used)) + 12
+    height = top + gh + LINE + 8 + len(used) * (CELL + 4) + 8
+    img = Image(width, height, (255, 255, 255))
+    text(img, 4, 4, title)
+    for x in range(sx):
+        label = str(x)
+        u = left + x * CELL + (CELL - text_width(label)) // 2 + TEXT_K // 2
+        text(img, u, top - LINE, label)
+        text(img, u, top + gh + 4, label)
+    for z in range(sz):
+        label = str(z)
+        text(img, left - 6 - text_width(label), top + z * CELL + (CELL - 5 * TEXT_K) // 2, label)
+    for (x, z), code in cells.items():
+        rgb = colour[code]
+        _fill(img, left + x * CELL, top + z * CELL, CELL, CELL, rgb)
+        label = str(code)
+        text(img, left + x * CELL + (CELL - text_width(label)) // 2 + TEXT_K // 2,
+             top + z * CELL + (CELL - 5 * TEXT_K) // 2, label, _ink_on(rgb))
+    for x in range(sx + 1):
+        _fill(img, left + x * CELL, top, 1, gh + 1, GRID5 if x % 5 == 0 or x == sx else GRID)
+    for z in range(sz + 1):
+        _fill(img, left, top + z * CELL, gw + 1, 1, GRID5 if z in (0, sz) else GRID)
+    y = top + gh + LINE + 8
+    for code, rgb, label in used:
+        _fill(img, 4, y, CELL, CELL, rgb)
+        text(img, 4 + (CELL - text_width(str(code))) // 2 + TEXT_K // 2, y + (CELL - 5 * TEXT_K) // 2, str(code),
+             _ink_on(rgb))
+        text(img, CELL + 12, y + (CELL - 5 * TEXT_K) // 2, label)
+        y += CELL + 4
+    return img

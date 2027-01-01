@@ -6,7 +6,7 @@ import zlib
 
 from generator.blocks import color_of
 from generator.kit import cc, place
-from generator.render import render
+from generator.render import layer_plan, render
 from generator.voxel import build_grid
 
 
@@ -127,6 +127,30 @@ class RenderTest(unittest.TestCase):
         turns = sum(1 for a, b in zip(steps, steps[1:]) if (a > 0) != (b > 0))
         self.assertLessEqual(turns, 1, steps)
 
+
+
+class LayerPlanTest(unittest.TestCase):
+    def test_cells_and_legend_show_the_block_colours(self):
+        legend = [(1, (200, 30, 30), "minecraft:red_concrete"), (2, (30, 30, 200), "copycats:copycat_slab [type=top]")]
+        img = layer_plan({(0, 0): 1, (3, 1): 2, (4, 1): 2}, legend, (5, 2), "sample car1 y=2")
+        w, h, px = decode(img.png())
+        counts = {}
+        for y in range(h):
+            for x in range(w):
+                counts[px(x, y)] = counts.get(px(x, y), 0) + 1
+        # a cell is filled with its block's colour: blue covers two cells, red one, plus a legend swatch each
+        self.assertGreater(counts.get((30, 30, 200), 0), counts.get((200, 30, 30), 0) * 1.3)
+        self.assertGreater(counts.get((200, 30, 30), 0), 100)
+
+    def test_a_wider_layer_gives_a_wider_plan(self):
+        legend = [(1, (200, 30, 30), "x")]
+        narrow = layer_plan({(0, 0): 1}, legend, (5, 5), "t")
+        wide = layer_plan({(0, 0): 1}, legend, (35, 5), "t")
+        self.assertGreater(wide.w, narrow.w + 30 * 10)
+
+    def test_unknown_characters_are_refused(self):
+        with self.assertRaises(ValueError):
+            layer_plan({(0, 0): 1}, [(1, (0, 0, 0), "caf\u00e9")], (1, 1), "t")
 
 
 class LegendColourTest(unittest.TestCase):
