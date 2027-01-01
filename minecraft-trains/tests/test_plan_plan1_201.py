@@ -192,8 +192,8 @@ def voxel_components(placements):
             continue
         x, y, z = p.pos
         for vx, vy, vz in solid_voxels(p):
-            solid.add(((x * 8 + vx) * 64 + (y * 8 + vy)) * 64 + (z * 8 + vz))
-    steps = (64 * 64, -64 * 64, 64, -64, 1, -1)
+            solid.add(((x * 8 + vx) * 128 + (y * 8 + vy)) * 128 + (z * 8 + vz))
+    steps = (128 * 128, -128 * 128, 128, -128, 1, -1)
     seen, comps = set(), []
     for start in solid:
         if start in seen:
@@ -202,10 +202,11 @@ def voxel_components(placements):
         stack, cells = [start], set()
         while stack:
             v = stack.pop()
-            cells.add((v // 4096 // 8, v // 64 % 64 // 8, v % 64 // 8))
+            cells.add((v // 16384 // 8, v // 128 % 128 // 8, v % 128 // 8))
             for d in steps:
                 n = v + d
-                if n in solid and n not in seen and abs((n % 64) - (v % 64)) <= 1 and abs((n // 64 % 64) - (v // 64 % 64)) <= 1:
+                if n in solid and n not in seen and abs(n % 128 - v % 128) <= 1 \
+                        and abs(n // 128 % 128 - v // 128 % 128) <= 1:
                     seen.add(n)
                     stack.append(n)
         comps.append(cells)
@@ -232,43 +233,50 @@ class Plan1RoofTest(unittest.TestCase):
         cls.car = plan1_201.build("car2")
         cls.high = {p.pos: p for p in cls.car if p.pos[1] >= 7}
 
-    def test_pantograph_stays_in_one_row_and_has_no_black(self):
+    def test_only_pantograph_parts_go_above_the_body_and_none_is_black(self):
+        """(b)(c): the body stays in y<=6; y>=7 holds pantograph parts only."""
+        from generator.kit import PANTO_IDS
         self.assertTrue(self.high)
         for pos, p in self.high.items():
-            self.assertEqual(pos[1], 7, pos)
+            self.assertIn(p.id, PANTO_IDS, pos)
             self.assertNotIn("black", p.material or "", pos)
+        from generator.plans import plan1_201
+        for c in CARS:
+            for p in plan1_201.build(c):
+                if p.id not in PANTO_IDS:
+                    self.assertLessEqual(p.pos[1], 6, (c, p.pos, p.id))
 
-    def test_every_pantograph_part_stands_on_the_base_below_it(self):
-        for (x, y, z), p in self.high.items():
-            below = solid_voxels(cell(self.car, (x, 6, z)))
-            above = solid_voxels(p)
-            touching = {(vx, vz) for vx, vy, vz in below if vy == 7} & {(vx, vz) for vx, vy, vz in above if vy == 0}
-            self.assertTrue(touching, (x, z, p.id))
+    def test_pantograph_is_one_piece_with_the_body(self):
+        """(a): no loose lump among the pantograph voxels; they join the base and the body."""
+        comps = voxel_components(self.car)
+        with_panto = [c for c in comps if any(pos in c for pos in self.high)]
+        self.assertEqual(len(with_panto), 1)
+        self.assertTrue(set(self.high) <= with_panto[0])
+        self.assertTrue(any(y <= 5 for x, y, z in with_panto[0]), "the pantograph does not reach the body")
 
-    def test_frames_read_as_a_diamond_from_above(self):
-        """Raised, non-white 1/2-block quarters on top of the base (y6), read as a plan view."""
-        xs = sorted({x for x, y, z in self.high})
-        mid = (xs[0] + xs[-1]) // 2
-        raised = set()
-        for px in range(mid - 5, mid + 6):
-            for z in (1, 2, 3):
-                p = cell(self.car, (px, 6, z))
-                mats = dict(p.materials)
-                if "minecraft:gray_concrete" not in mats.values():
-                    continue  # not the pantograph base
-                for vx, vy, vz in solid_voxels(p):
-                    e, s = vx // 4, vz // 4
-                    if vy >= 4 and "white" not in mats.get(f"top_{'south' if s else 'north'}{'east' if e else 'west'}", ""):
-                        raised.add((2 * px + e, 2 * z + s))
-        us = sorted({u for u, _ in raised})
-        lo, hi = us[0], us[-1]
-        self.assertEqual({v for u, v in raised if u in (lo, hi)}, {4, 5}, raised)
-        self.assertEqual({v for u, v in raised if u == 2 * mid}, set(range(2, 8)), raised)
-        self.assertGreater(hi - lo, 8, "the diamond is longer than it is wide")
-        self.assertEqual(raised, {(lo + hi - u, v) for u, v in raised})
-        self.assertEqual(raised, {(u, 9 - v) for u, v in raised})
-        shoe = {z for (x, y, z) in self.high if x == mid}
-        self.assertEqual(shoe, {1, 2, 3})
+    def test_each_side_frame_reads_as_a_diamond_from_the_side(self):
+        """Seen along z, the frame at z1 (and z3) is narrow at its foot and its top, widest between them,
+        open in the middle, and reaches y8 or higher."""
+        for fz in (1, 3):
+            rows = {}
+            for (x, y, z), p in self.high.items():
+                if z == fz and p.id == "minecraft:iron_bars":
+                    rows.setdefault(y, set()).add(x)
+            ys = sorted(rows)
+            self.assertGreaterEqual(ys[-1], 8, rows)
+            widths = [max(rows[y]) - min(rows[y]) + 1 for y in ys]
+            widest = max(widths)
+            self.assertLess(widths[0], widest, rows)
+            self.assertLess(widths[-1], widest, rows)
+            knee = ys[widths.index(widest)]
+            self.assertNotIn(min(rows[knee]) + widest // 2, rows[knee], "the diamond has no open middle")
+            mids = {(min(r) + max(r)) / 2 for r in rows.values()}
+            self.assertEqual(len(mids), 1, "the frame leans")
+
+    def test_shoe_lies_across_the_whole_car_on_top(self):
+        top = max(y for x, y, z in self.high)
+        shoe_z = {z for (x, y, z), p in self.high.items() if y == top and p.id == "copycats:copycat_flat_pane"}
+        self.assertEqual(shoe_z, {0, 2, 4})
 
     def test_cooler_is_one_colour_with_sloped_ends(self):
         roof_mats = {"minecraft:light_gray_concrete"}

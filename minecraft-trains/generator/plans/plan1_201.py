@@ -93,46 +93,38 @@ def ac_unit(x0, x1, liv):
     return out
 
 
-PANTO_HALF = 3  # the base runs from x-3 to x+3: seven blocks, about 4 m, the length of a folded PS21
-
-
-def panto_plan(cx, cz):
-    """Top half of base cell (cx along the car from its west end, cz 0..2 across) per 1/2-block quarter
-    (east, south): "frame" on the outline of a diamond whose points sit on the centre line at both ends,
-    "web" inside it, "insulator" in the four outer corners, None elsewhere."""
-    n = 2 * PANTO_HALF + 1  # base length in blocks
-    out = {}
-    for e in (0, 1):
-        for s in (0, 1):
-            u, v = 2 * cx + e, 2 * cz + s
-            d = abs(u + 0.5 - n) / n + abs(v + 0.5 - 3) / 3
-            if u in (0, 2 * n - 1) and v in (0, 5):
-                out[(e, s)] = "insulator"
-            elif 0.7 < d <= 1:
-                out[(e, s)] = "frame"
-            elif d <= 0.7:
-                out[(e, s)] = "web"
-            else:
-                out[(e, s)] = None
-    return out
+# Side view of one frame of the raised pantograph, rows y7..y9, columns x-2..x+2. "#" is a lattice cell
+# (iron bars). Lower frames rise from the pedestal to the knees at y8, upper frames close to the shoe
+# at y9, with the open middle of the diamond at (x, 8).
+PANTO_SIDE = {7: ".###.", 8: "##.##", 9: ".###."}
 
 
 def pantograph(x):
-    """PS21-like diamond pantograph, lowered, seen mostly from above (x-3..x+3, z1..3):
-      y6  bottom half: a dark base plate at the crown. Top half, in 1/2 blocks (panto_plan): the folded
-          upper and lower frames as a raised diamond, its outline in bright metal and the folded
-          lattice inside it in grey, and four white insulators in the corners
-      y7  the collector shoe across the car at x, a thin plate lying on the diamond"""
-    base, frame, web, insulator = "gray_concrete", "iron_block", "light_gray_concrete", "white_concrete"
-    tops = {"frame": frame, "web": web, "insulator": insulator}
+    """PS16-like diamond pantograph, raised, over the roof (x-3..x+3, z1..3):
+      y6     a dark base plate at the crown; the pedestal (x-1..x+1) raised to the top of the cell, and
+             four white insulators in the corners of the base
+      y7-y9  two side frames of iron bars at z1 and z3, each a lozenge (PANTO_SIDE) standing on the
+             pedestal, the top row joined across the car
+      y9     the collector shoe: thin plates lying across the car at mid height, z0..z4, over x-1..x+1"""
+    base, insulator, shoe = "gray_concrete", "white_concrete", "light_gray_concrete"
     out = []
-    for cx in range(2 * PANTO_HALF + 1):
-        for cz in range(3):
+    for px in range(x - 3, x + 4):
+        for z in (1, 2, 3):
             parts = {(e, 0, s): base for e in (0, 1) for s in (0, 1)}
-            parts.update({(e, 1, s): tops[t] for (e, s), t in panto_plan(cx, cz).items() if t})
-            out.append(octants((x - PANTO_HALF + cx, 6, 1 + cz), parts))
-    out += [kit.place((x, 7, z), "minecraft:iron_trapdoor", facing="north", half="bottom", open=False)
-            for z in (1, 2, 3)]
+            if abs(px - x) <= 1:
+                parts.update({(e, 1, s): base for e in (0, 1) for s in (0, 1)})
+            elif abs(px - x) == 3 and z != 2:
+                parts[(1 if px > x else 0, 1, 1 if z == 3 else 0)] = insulator
+            out.append(octants((px, 6, z), parts))
+    for y, row in PANTO_SIDE.items():
+        filled = {x - 2 + i for i, c in enumerate(row) if c == "#"}
+        for px in filled:
+            for z in (1, 3):
+                top = y == max(PANTO_SIDE)
+                out.append(kit.place((px, y, z), "minecraft:iron_bars", west=px - 1 in filled,
+                                     east=px + 1 in filled, north=top, south=top))
+    top = max(PANTO_SIDE)
+    out += [cc("flat_pane", (px, top, z), shoe, axis="y") for px in range(x - 1, x + 2) for z in (0, 2, 4)]
     return out
 
 
