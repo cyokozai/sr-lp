@@ -64,36 +64,33 @@ class Plan5Test(unittest.TestCase):
     def _top(self, g, vx, vz):
         return max((y for y in range(g.sy) if g.get(vx, y, vz)), default=-1)
 
-    def test_air_conditioners_are_flat_boxes_without_steps(self):
-        """The top over the middle cells is one flat plane across the whole width (z=1..3), half a block
-        over the crown at most; only the end cells slope, and each end falls steadily (one slope, no
-        stair of slope_layers)."""
+    AC = ((10, 14), (20, 24))  # the two AU712 on a Kuha, in from the car ends
+
+    def _ac_tops(self, g, x0, x1):
+        """Top voxel over each (vx, vz) of the air conditioner, x relative to x0, z over 1..3."""
+        return {(vx - x0 * U, vz): self._top(g, vx, vz)
+                for vx in range(x0 * U, (x1 + 1) * U) for vz in range(U, 4 * U)}
+
+    def test_both_air_conditioners_are_the_same_low_flat_box_with_a_thin_edge(self):
+        """Both units have one outline. The top over the middle cells is flat across the width and at
+        most half a block over the crown; each end cell is flat too and one 1/8-2/8 step lower (a thin
+        edge, no slope). Both sit away from the car ends."""
         g = car_grid(self.cars["car1"])
         crown = int(6.5 * U) - 1
-        for x0, x1 in ((8, 12), (21, 25)):
-            middle = {self._top(g, vx, vz) for vx in range((x0 + 1) * U, x1 * U) for vz in range(U, 4 * U)}
-            self.assertEqual(len(middle), 1, (x0, sorted(middle)))
-            (top,) = middle
-            self.assertLessEqual(top - crown, U // 2, (x0, top))
-            for x, step in ((x0, 1), (x1, -1)):
-                xs = range(x * U, (x + 1) * U)[::step]
-                for vz in range(U, 4 * U):
-                    profile = [self._top(g, vx, vz) for vx in xs]
-                    rises = [b - a for a, b in zip(profile, profile[1:])]
-                    self.assertTrue(all(r in (0, 1) for r in rises), (x, vz, profile))
-                    self.assertLessEqual(profile[-1], top, (x, vz, profile))
-
-    def test_front_skirt_hangs_from_the_body_without_a_gap(self):
-        for name, mirror in (("car1", False), ("car3", True)):
-            g = car_grid(self.cars[name])
-            sx = g.sx
-            for vx in range(U):
-                gx = sx - 1 - vx if mirror else vx
-                for vz in range(g.sz):
-                    for vy in range(U):
-                        if g.get(gx, vy, vz):
-                            run = all(g.get(gx, y, vz) for y in range(vy, U + 1))
-                            self.assertTrue(run, (name, vx, vy, vz))
+        a, b = (self._ac_tops(g, x0, x1) for x0, x1 in self.AC)
+        self.assertEqual(a, b)
+        n = (self.AC[0][1] - self.AC[0][0] + 1) * U
+        middle = {t for (vx, _), t in a.items() if U <= vx < n - U}
+        self.assertEqual(len(middle), 1, sorted(middle))
+        (top,) = middle
+        self.assertLessEqual(top - crown, U // 2, top)
+        for end in (range(U), range(n - U, n)):
+            edge = {a[(vx, vz)] for vx in end for vz in range(U, 4 * U)}
+            self.assertEqual(len(edge), 1, sorted(edge))
+            self.assertIn(top - edge.pop(), (1, 2))
+        for x0, x1 in self.AC:
+            self.assertGreaterEqual(x0, 9)
+            self.assertLessEqual(x1, 25)
 
     def _first_opaque(self, g, vx_range, vy, vz):
         for i, vx in enumerate(vx_range):

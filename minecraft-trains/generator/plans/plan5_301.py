@@ -102,15 +102,10 @@ def front(liv):
 
 def au712(x0, x1, body="smooth_stone"):
     """Low split air conditioner (AU712-like), x0..x1 inclusive on the roof (y=6, z=1..3): one flat
-    box in one colour, its top half a block over the crown (y=7.0), the end cells a single 45-degree
-    slope down to the roof."""
-    out = []
-    for x in range(x0, x1 + 1):
-        if x in (x0, x1):
-            out += [kit.bevel((x, 6, z), "east" if x == x0 else "west", body) for z in (1, 2, 3)]
-        else:
-            out += [cc("layer", (x, 6, z), body, facing="up", layers=8) for z in (1, 2, 3)]
-    return out
+    box in one colour, its top 3/8 over the crown (copycat_layer 7), the end cells a thin edge 2/8
+    lower (copycat_layer 5). No slope: at 1/8 steps a slope reads as a stair."""
+    return [cc("layer", (x, 6, z), body, facing="up", layers=5 if x in (x0, x1) else 7)
+            for x in range(x0, x1 + 1) for z in (1, 2, 3)]
 
 
 def ps21(x0, x1, frame="gray_concrete", insulator="white_concrete"):
@@ -181,8 +176,8 @@ def kuha(liv=LIV):
         underfloor_kuha(liv),
         front(liv),
         kit.end_wall(liv),
-        au712(8, 12),
-        au712(21, 25),
+        au712(10, 14),
+        au712(20, 24),
         kit.ventilator(4) + kit.ventilator(16) + kit.ventilator(29),
     )
 
