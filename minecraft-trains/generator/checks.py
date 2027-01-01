@@ -1,7 +1,7 @@
 """Hazard checks on a structure compound. The build refuses to write a file that fails any."""
 
 from .blocks import FORBIDDEN, MATERIALS
-from .kit import HEIGHT, LENGTH, PANTO_IDS, WIDTH
+from .kit import LENGTH, WIDTH, raised_errors
 from .shapes import SHAPES, kind_of, parts_of
 
 MAX_BLOCKS_MOVED = 2048  # server kinetics.maxBlocksMoved default (CKinetics.java:33)
@@ -48,6 +48,7 @@ def validate(structure, car_ranges):
 
     bogey_xs = []
     per_car = [0] * len(car_ranges)
+    in_car = [[] for _ in car_ranges]
     for b in structure["blocks"]:
         entry = palette[b["state"]]
         name = entry["Name"]
@@ -64,8 +65,11 @@ def validate(structure, car_ranges):
         lx = x - car_ranges[car[0]][0]
         if not (0 <= lx < LENGTH and 0 <= z < WIDTH and y >= 0):
             errors.append(f"{where} is outside the car")
-        elif y >= HEIGHT and name not in PANTO_IDS:
-            errors.append(f"{where} is above y={HEIGHT - 1}; only pantograph parts may be")
+        else:
+            in_car[car[0]].append(((lx, y, z), name, dict(entry.get("Properties", {}))))
+
+    for (x0, _), blocks in zip(car_ranges, in_car):
+        errors += [f"car x{x0}: {e}" for e in raised_errors(blocks)]
 
     for (x0, x1), n in zip(car_ranges, per_car):
         if n >= MAX_BLOCKS_MOVED:

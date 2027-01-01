@@ -3,7 +3,8 @@
 Car frame (one car, before it is laid into a train):
   x 0..34 along the car (x=0 is the front of a lead car), y 0..6 (y=0 is the bogey level, one block
   above the rail; the floor top is the top of y=1), z 0..4 across (z=0 north side, z=4 south side).
-  Only pantograph parts (PANTO_IDS) may go to y>=7.
+  Only the pantograph may go to y>=7: PANTO_IDS blocks, or copycats in one piece that hangs on y=6 and
+  is at most PANTO_MAX_WIDTH blocks long (raised_errors()).
 
 Orientation is never guessed by hand: helpers such as chamfer() and face_panel() pick the blockstate
 by asking the shape table which state fills or leaves the voxels they need. mirror_x() and turn()
@@ -13,7 +14,7 @@ transform placements the same way, so a lead car built at x=0 can be turned for 
 from dataclasses import dataclass
 from functools import lru_cache
 
-from .blocks import FORBIDDEN, MATERIALS
+from .blocks import FORBIDDEN, MATERIALS, is_copycat
 from .shapes import BYTE_PARTS, SHAPES, full_state, kind_of, parts_of, states_of, voxels
 
 LENGTH, HEIGHT, WIDTH = 35, 7, 5
@@ -21,6 +22,7 @@ BOGEY_X = (6, 28)
 BOGEY_Z = 2
 PANTO_IDS = frozenset({"minecraft:iron_bars", "minecraft:chain", "minecraft:lightning_rod",
                        "minecraft:end_rod", "minecraft:iron_trapdoor", "copycats:copycat_flat_pane"})
+PANTO_MAX_WIDTH = 5  # blocks along x that one raised copycat piece may span
 
 OPPOSITE = {"north": "south", "south": "north", "east": "west", "west": "east", "up": "down", "down": "up"}
 NORMAL = {"north": (0, 0, -1), "south": (0, 0, 1), "west": (-1, 0, 0), "east": (1, 0, 0),
@@ -561,36 +563,159 @@ def panto_base(x0, x1, material="gray_concrete"):
     return [cc("layer", (x, 6, z), material, facing="up", layers=2) for x in range(x0, x1 + 1) for z in (1, 2, 3)]
 
 
-def pantograph(x, shoe="minecraft:iron_trapdoor"):
-    """Lowered diamond pantograph over panto_base(): one row of cells at y=7 only (about 0.5 m above the
-    roof, as a lowered PS16 / PS21). The lattice frames are iron bars at x-1 and x+1 (z=1 and z=3), and
-    the collector shoe is a row of iron trapdoors in the top half of y=7 across the car at x."""
-    out = []
-    for z in (1, 3):
-        for dx in (-1, 1):
-            out.append(place((x + dx, 7, z), "minecraft:iron_bars", east=dx < 0, west=dx > 0,
-                             north=False, south=False))
-    out += [place((x, 7, z), shoe, facing="north", half="top", open=False) for z in (1, 2, 3)]
-    return out
+def _wedge(pos, material, thick, layers, half):
+    """copycat_slope_layer as one half of a frame arm: a wedge `layers`/4 block high at its `thick` end
+    ("east" or "west") and a point at the other, standing on the cell floor (half="bottom") or hanging
+    from its ceiling (half="top")."""
+    t, p = (7, 0) if thick == "east" else (0, 7)
+    a, b = (0, 1) if half == "bottom" else (7, 6)
+    return oriented("copycats:copycat_slope_layer", pos, mat(material), solid=[(t, a, 3), (t, b, 3)],
+                    empty=[(p, b, 3)], half=half, layers=layers)
 
 
-def single_arm_pantograph(x, toward="east"):
-    """Single-arm pantograph: a horizontal arm (lightning rod) at y=7 and the shoe at y=8."""
-    dx = 1 if toward == "east" else -1
-    return [place((x, 7, 2), "minecraft:lightning_rod", facing=toward),
-            place((x + dx, 7, 2), "minecraft:lightning_rod", facing="up")] + \
-           [place((x + dx, 8, z), "minecraft:iron_trapdoor", facing="north", half="bottom", open=False)
-            for z in (1, 2, 3)]
+def diamond_pantograph(x, frame="smooth_stone", shoe="iron_block", insulator="white_concrete",
+                       base="gray_concrete", sides=("west", "east"), zs=(1, 3)):
+    """Diamond pantograph (PS16 / PS21 half raised) standing on its own panto_base(x-2, x+1).
+    The centre line runs along the west face of cell x, so the part spans x-2..x+1 (4 blocks).
+
+    Seen from the side, each of the two frames (z=1 and z=3) is a rhombus of thin copycat_slope_layer
+    wedges: the foot at y=7.0 on the centre line, the knees at y=8.0 two blocks out, the top at y=9.0.
+    Each arm is two wedges that overlap where they meet, one standing under the arm line and one
+    hanging over it, so the arm is at most 3/4 block thick at its middle and a point at its ends, and
+    the rhombus stays open inside.
+      y=6  the base plate; under the foot of each frame an insulator half a block wide rises from it
+           (copycat_half_layer: one half at the base's 2/8, the other full height)
+      y=7  lower arms; a 2/8 cross tube joins the two frames at each knee
+      y=8  upper arms
+      y=9  the collector shoe across the car (z=0..4), a 4/8 x 2/8 bar on the centre line
+    sides keeps one half only ("west" or "east"), zs moves or drops frames; single_arm_pantograph()
+    is the one-sided form."""
+    out = panto_base(x - 2, x + 1, base)
+    for z in zs:
+        out.append(_insulator((x - 1, 6, z), base, insulator, "east") if "west" in sides else
+                   _insulator((x, 6, z), base, insulator, "west"))
+        for side in sides:
+            # inner: the column next to the centre line; outer: the knee column
+            inner, outer, out_face, in_face = (x - 1, x - 2, "west", "east") if side == "west" else \
+                (x, x + 1, "east", "west")
+            out += [_wedge((inner, 7, z), frame, out_face, 3, "bottom"),  # lower arm, foot (x, 7.0) to knee
+                    _wedge((outer, 7, z), frame, in_face, 2, "top"),
+                    _wedge((outer, 8, z), frame, in_face, 2, "bottom"),   # upper arm, knee to top (x, 9.0)
+                    _wedge((inner, 8, z), frame, out_face, 3, "top")]
+    if len(zs) > 1:
+        out += [_bar_z((x - 2 if side == "west" else x + 1, 7, 2), frame, side, "top") for side in sides]
+    out += [_bar_z((x - 1, 9, z), shoe, "east", "bottom") for z in range(WIDTH)]
+    out += [_bar_z((x, 9, z), shoe, "west", "bottom") for z in range(WIDTH)]
+    return assemble(out)
+
+
+def _bar_z(pos, material, side, half, layers=2):
+    """copycat_slice: a square bar `layers`/8 thick running across the car (along z) on the `side`
+    edge ("east" / "west") of the cell, at its top or bottom."""
+    vx = 7 if side == "east" else 0
+    vy = 7 if half == "top" else 0
+    away = 7 - layers if side == "east" else layers
+    return oriented("copycats:copycat_slice", pos, mat(material), solid=[(vx, vy, 0), (vx, vy, 7)],
+                    empty=[(away, vy, 3)], half=half, layers=layers)
+
+
+def _insulator(pos, base, insulator, face):
+    """copycat_half_layer in a base cell: the half at `face` ("east" / "west", the pantograph's centre
+    line) rises the full block in the insulator colour, the other half keeps the base's 2/8."""
+    block = "copycats:copycat_half_layer"
+    tall, low = ((7, 7, 3), (0, 7, 3)) if face == "east" else ((0, 7, 3), (7, 7, 3))
+    for state in states_of(block):
+        if {state["positive_layers"], state["negative_layers"]} != {"2", "8"} or state["half"] != "bottom":
+            continue
+        v = _vox(block, state)
+        if tall in v and low not in v and (low[0], 0, 3) in v:
+            return place(pos, block, None, {v[tall]: insulator, v[(low[0], 0, 3)]: base}, **state)
+    raise ValueError(f"no copycat_half_layer state has a full-height {face} half")
+
+
+def single_arm_pantograph(x, toward="east", frame="smooth_stone", shoe="iron_block", insulator="white_concrete",
+                          base="gray_concrete"):
+    """Single-arm pantograph (PS33 half raised): one side of diamond_pantograph(), a single frame on the
+    roof centre (z=2) whose knee points `toward` ("east" or "west"), seen from the side as a "く"."""
+    return diamond_pantograph(x, frame, shoe, insulator, base, sides=(toward,), zs=(2,))
 
 
 # ---- bounds
 
+def voxel_components(placements):
+    """6-connected pieces of the placements at 1/8 resolution, as a list of sets of voxels (x, y, z)
+    in car voxel coordinates (block * 8 + 0..7)."""
+    solid = {}
+    for p in placements:
+        bx, by, bz = (c * 8 for c in p.pos)
+        for vx, vy, vz in _vox(p.id, dict(p.state)):
+            solid[(bx + vx, by + vy, bz + vz)] = p
+    return _components(solid)
+
+
+def _components(solid):
+    seen, comps = set(), []
+    for start in solid:
+        if start in seen:
+            continue
+        seen.add(start)
+        stack, comp = [start], set()
+        while stack:
+            v = stack.pop()
+            comp.add(v)
+            for dx, dy, dz in NORMAL.values():
+                n = (v[0] + dx, v[1] + dy, v[2] + dz)
+                if n in solid and n not in seen:
+                    seen.add(n)
+                    stack.append(n)
+        comps.append(comp)
+    return comps
+
+
+_CUBE = tuple((a, b, c) for a in range(8) for b in range(8) for c in range(8))
+
+
+def raised_errors(blocks):
+    """Errors for the blocks at y>=HEIGHT. blocks: (pos, block id, state dict) in car coordinates.
+    A raised block passes when it is in PANTO_IDS, or when it is a copycat in a raised piece (6-connected
+    at 1/8 over all raised blocks) that touches a y=HEIGHT-1 block face to face and spans at most
+    PANTO_MAX_WIDTH blocks along x. The bogey preview is left out (it spills out of its cell)."""
+    errors = []
+    raised, anchor = {}, set()
+    for pos, bid, state in blocks:
+        if bid == "create:small_bogey":
+            continue
+        x, y, z = pos
+        if y == HEIGHT - 1:
+            cell = voxels(bid, state) if bid in SHAPES else _CUBE
+            anchor.update((x * 8 + vx, y * 8 + vy, z * 8 + vz) for vx, vy, vz in cell)
+        elif y >= HEIGHT:
+            if bid not in PANTO_IDS and not is_copycat(bid):
+                errors.append(f"{bid} at {pos} is above y={HEIGHT - 1}; only pantograph parts may be")
+                continue
+            for vx, vy, vz in voxels(bid, state):
+                raised[(x * 8 + vx, y * 8 + vy, z * 8 + vz)] = (pos, bid)
+    for comp in _components(raised):
+        members = {raised[v] for v in comp}
+        copycats = sorted(f"{bid} at {pos}" for pos, bid in members if is_copycat(bid))
+        if not copycats:
+            continue
+        xs = [pos[0] for pos, _ in members]
+        if not any((vx, vy - 1, vz) in anchor for vx, vy, vz in comp if vy == HEIGHT * 8):
+            errors.append(f"{copycats[0]} is above y={HEIGHT - 1} in a piece that does not rest on y={HEIGHT - 1}")
+        elif max(xs) - min(xs) + 1 > PANTO_MAX_WIDTH:
+            errors.append(f"{copycats[0]} is above y={HEIGHT - 1} in a piece {max(xs) - min(xs) + 1} blocks wide "
+                          f"(limit {PANTO_MAX_WIDTH})")
+    return errors
+
+
 def bounds_errors(placements):
     errors = []
+    inside = []
     for p in placements:
         x, y, z = p.pos
         if not (0 <= x < LENGTH and 0 <= z < WIDTH and y >= 0):
             errors.append(f"{p.id} at {p.pos} is outside x 0..{LENGTH - 1}, z 0..{WIDTH - 1}")
-        elif y >= HEIGHT and p.id not in PANTO_IDS:
-            errors.append(f"{p.id} at {p.pos} is above y={HEIGHT - 1}; only pantograph parts may be")
-    return errors
+        else:
+            inside.append((p.pos, p.id, dict(p.state)))
+    return errors + raised_errors(inside)
