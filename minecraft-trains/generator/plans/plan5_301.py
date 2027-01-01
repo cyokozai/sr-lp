@@ -1,24 +1,25 @@
 """Plan 5: unpainted aluminium with a yellow band, after the JNR 301 series (Kuha + Moha + Kuha).
 
 The face is what makes a 301: a flush emergency gangway door in the middle, the two cab windows on
-either side of it set well back into the face with slanted jambs, the headlights low under the
+either side of it set 2/8 back into the face as one black face, the headlights low under the
 windows, and a yellow band under the windows. The body is bare aluminium (iron_block) with the
 yellow tape over the side windows.
 """
 
 from .. import kit
-from ..kit import Livery, assemble, cc, oriented, relief
+from ..kit import Livery, assemble, cc, relief
 
 PLAN = {
     "id": "plan5_301",
     "title": "案5 アルミ地の黄帯（301系風）",
     "base": "国鉄301系",
-    "concept": "塗らないアルミの銀に窓上の黄帯。中央に非常用の貫通扉、左右の窓を深く窪ませた顔。",
+    "concept": "塗らないアルミの銀に窓上の黄帯。中央に非常用の貫通扉、左右の窓を 2/8 窪ませた黒い顔。",
     "formation": ["クハ301", "モハ301", "クハ301"],
 }
 
 YELLOW = "yellow_concrete"
 DISPLAY = "black_concrete"
+WINDOW = "black_concrete"  # the cab window face, set back 2/8; it hides the cab like dark glass
 SKIRT = "light_gray_concrete"
 LIV = Livery(body="iron_block", roof="light_gray_concrete", underframe="gray_concrete",
              equipment="black_concrete", band_hi=YELLOW, pillar="iron_block",
@@ -31,21 +32,6 @@ LIV = Livery(body="iron_block", roof="light_gray_concrete", underframe="gray_con
 #                01234567890123456789012345678901234
 SIDE_KUHA = ".dWPWDDWPWWPWDDWPWWPWDDWPWWPWDDWPW."
 SIDE_MOHA = ".WPWDDWPWWPWDDWPWWWPWDDWPWWPWDDWPW."
-
-
-def _post(pos, toward_z, material, layers=3):
-    """A vertical post (copycat_vertical_slice) in the front corner of the cell on the side toward_z
-    ('north' or 'south'), flush with the face: the frame beside the gangway door."""
-    zc = 7 if toward_z == "south" else 0
-    return oriented("copycats:copycat_vertical_slice", pos, material, solid=[(0, 3, zc)],
-                    empty=[(7, 3, 7 - zc), (4, 3, 3)], layers=layers)
-
-
-def _jamb(pos, side, material):
-    """Front corner beside a recessed window: a 2/8 plate on the side face. The side stays closed and,
-    seen from the front, the corner pillar is 2/8 wide (a 45-degree chamfer here read as a thick white
-    column); the cab glass and crew door one block back show through."""
-    return kit.face_layer(pos, side, material, layers=2)
 
 
 def _corner(pos, side, body, top):
@@ -70,7 +56,8 @@ def lower_front(x, liv):
     out += kit.front_corners(x, (1,), "west", liv.body)
     out += [kit.multi("stacked_half_layer", (x, 0, z), {"positive_layers": SKIRT},
                       facing="west", positive_layers=2, negative_layers=0) for z in (1, 2, 3)]
-    out += kit.coupler(x + 1)
+    gear = {(e, 1, s): liv.underframe for e in (0, 1) for s in (0, 1)}
+    out.append(kit.octants((x + 1, 0, 2), {**gear, (0, 0, 0): liv.underframe, (0, 0, 1): liv.underframe}))
     return out
 
 
@@ -78,8 +65,8 @@ def front(liv):
     """301-like face at x=0 (outward normal west; z=0 is on the left as seen from outside).
       y=6  the roof runs out to the face, so its rounded section is the top of the face
       y=5  aluminium header: destination display over the door, run number over the left window
-      y=3-4 gangway door (create:framed_glass_door) flush with the face, framed by 1/8 posts; the cab
-           windows one block back, behind 2/8 corner pillars
+      y=3-4 gangway door (create:framed_glass_door) flush with the face; the cab windows a black face
+           2/8 back, with half-block corner pillars
       y=2  yellow band in the top half; headlights and tail lights set into the bottom half
       y=1  aluminium over a flush underframe strip, with the skirt hanging from it at y=0"""
     x, n, b = 0, "west", liv.body
@@ -93,12 +80,13 @@ def front(liv):
             relief((x, 2, 2), n, b, front=band),
             relief((x, 2, 3), n, b, front={**band, "bl": None, "br": None},
                    back={"bl": liv.tail, "br": liv.lamp})]
-    # y=3-4: thin corner pillars and posts beside the door frame the cab glass, set back a block
-    # (x=1); the gangway door is flush
+    # y=3-4: the cab windows are a black face set back 2/8 from the face, so the cab inside never
+    # shows; the corners keep a flush half-block pillar. The gangway door is flush.
     for y in (3, 4):
-        out += [_jamb((x, y, 0), "north", b), _jamb((x, y, 4), "south", b)]
-        out += [_post((x, y, 1), "south", b, 1), _post((x, y, 3), "north", b, 1)]
-        out += [kit.pane((x + 1, y, z), liv.front_glass, "z") for z in (1, 3)]
+        out += [kit.face_sides((x, y, 0), n, b, WINDOW, 8, 6), kit.face_sides((x, y, 4), n, WINDOW, b, 6, 8)]
+        out += [kit.face_layer((x, y, z), "east", WINDOW, 6) for z in (1, 3)]
+        # a black sheet right behind the face, behind the door glass too, joined to the window faces
+        out += [kit.face_layer((x + 1, y, z), "west", WINDOW, 1) for z in (1, 2, 3)]
     out += [kit.place((x, y, 2), "create:framed_glass_door", facing="east", half=h, hinge="left")
             for y, h in ((3, "lower"), (4, "upper"))]
     # y=5: header
@@ -112,21 +100,16 @@ def front(liv):
     return out
 
 
-def au712(x0, x1, body="smooth_stone", fan="black_concrete", louver="smooth_stone"):
-    """Low split air conditioner (AU712-like), x0..x1 inclusive on the roof (y=6, z=1..3): a flat top
-    half a block over the crown (y=7.0), ends and long sides ramping down to it from the crown height
-    (slope_layer 6 runs from 1/2 to 1), two fan grilles flush in the top, louvres on the long sides."""
+def au712(x0, x1, body="smooth_stone"):
+    """Low split air conditioner (AU712-like), x0..x1 inclusive on the roof (y=6, z=1..3): one flat
+    box in one colour, its top half a block over the crown (y=7.0), the end cells a single 45-degree
+    slope down to the roof."""
     out = []
     for x in range(x0, x1 + 1):
         if x in (x0, x1):
-            rise = "east" if x == x0 else "west"
-            out += [cc("slope_layer", (x, 6, z), body, facing=rise, half="bottom", layers=6) for z in (1, 2, 3)]
-            continue
-        side = louver if x0 + 1 < x < x1 - 1 or x1 - x0 < 4 else body
-        out.append(cc("slope_layer", (x, 6, 1), side, facing="south", half="bottom", layers=6))
-        out.append(cc("slope_layer", (x, 6, 3), side, facing="north", half="bottom", layers=6))
-        top = fan if x in (x0 + 1, x1 - 1) else body
-        out.append(cc("layer", (x, 6, 2), top, facing="up", layers=8))
+            out += [kit.bevel((x, 6, z), "east" if x == x0 else "west", body) for z in (1, 2, 3)]
+        else:
+            out += [cc("layer", (x, 6, z), body, facing="up", layers=8) for z in (1, 2, 3)]
     return out
 
 

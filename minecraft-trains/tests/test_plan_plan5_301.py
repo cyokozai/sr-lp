@@ -64,17 +64,24 @@ class Plan5Test(unittest.TestCase):
     def _top(self, g, vx, vz):
         return max((y for y in range(g.sy) if g.get(vx, y, vz)), default=-1)
 
-    def test_air_conditioners_are_low_flat_boxes_with_lower_ends(self):
+    def test_air_conditioners_are_flat_boxes_without_steps(self):
+        """The top over the middle cells is one flat plane across the whole width (z=1..3), half a block
+        over the crown at most; only the end cells slope, and each end falls steadily (one slope, no
+        stair of slope_layers)."""
         g = car_grid(self.cars["car1"])
+        crown = int(6.5 * U) - 1
         for x0, x1 in ((8, 12), (21, 25)):
-            def tops(xs, zs):
-                return [self._top(g, vx, vz) for x in xs for vx in range(x * U, (x + 1) * U)
-                        for vz in range(zs[0] * U, (zs[-1] + 1) * U)]
-            middle, ends = tops(range(x0 + 1, x1), (2,)), tops((x0, x1), (1, 2, 3))
-            self.assertEqual(len(set(t for t in middle)), 1, (x0, sorted(set(middle))))
-            self.assertLessEqual(max(ends), max(middle), (x0, max(ends), max(middle)))
-            crown = int(6.5 * U) - 1
-            self.assertLessEqual(max(middle) - crown, U // 2, (x0, max(middle)))
+            middle = {self._top(g, vx, vz) for vx in range((x0 + 1) * U, x1 * U) for vz in range(U, 4 * U)}
+            self.assertEqual(len(middle), 1, (x0, sorted(middle)))
+            (top,) = middle
+            self.assertLessEqual(top - crown, U // 2, (x0, top))
+            for x, step in ((x0, 1), (x1, -1)):
+                xs = range(x * U, (x + 1) * U)[::step]
+                for vz in range(U, 4 * U):
+                    profile = [self._top(g, vx, vz) for vx in xs]
+                    rises = [b - a for a, b in zip(profile, profile[1:])]
+                    self.assertTrue(all(r in (0, 1) for r in rises), (x, vz, profile))
+                    self.assertLessEqual(profile[-1], top, (x, vz, profile))
 
     def test_front_skirt_hangs_from_the_body_without_a_gap(self):
         for name, mirror in (("car1", False), ("car3", True)):
@@ -88,14 +95,50 @@ class Plan5Test(unittest.TestCase):
                             run = all(g.get(gx, y, vz) for y in range(vy, U + 1))
                             self.assertTrue(run, (name, vx, vy, vz))
 
-    def test_pillars_around_the_cab_windows_are_thin_seen_from_the_front(self):
-        g = car_grid(self.cars["car1"])
-        for y in (3, 4):
-            for z in (0, 1, 3, 4):
-                zs = {vz for vx in range(U) for vy in range(y * U, (y + 1) * U)
-                      for vz in range(z * U, (z + 1) * U) if g.get(vx, vy, vz)}
-                self.assertLessEqual(len(zs), 2, (y, z, sorted(zs)))
+    def _first_opaque(self, g, vx_range, vy, vz):
+        for i, vx in enumerate(vx_range):
+            c = g.get(vx, vy, vz)
+            if c and not g.is_glass(c):
+                return i
+        return None
 
+    def test_cab_windows_are_set_back_two_eighths_onto_an_opaque_face(self):
+        """Looking straight at either lead face through the cab window rows (y=3-4), every ray beside the
+        gangway door stops on an opaque surface in the front block: the window face 2/8 behind the
+        face, the corner pillars flush. Nothing of the cab interior shows."""
+        for name, mirror in (("car1", False), ("car3", True)):
+            g = car_grid(self.cars[name])
+            xs = [g.sx - 1 - v for v in range(U)] if mirror else list(range(U))
+            zs = {0: (4, 8), 1: (0, 8), 3: (0, 8), 4: (0, 4)}  # window part of each column, in 1/8
+            if mirror:
+                zs = {4 - z: (8 - b, 8 - a) for z, (a, b) in zs.items()}
+            for y in (3, 4):
+                for z in (0, 1, 3, 4):
+                    lo, hi = zs[z]
+                    for vz in range(z * U, (z + 1) * U):
+                        for vy in range(y * U, (y + 1) * U):
+                            depth = self._first_opaque(g, xs, vy, vz)
+                            self.assertIsNotNone(depth, (name, y, z, vz, vy))
+                            expected = 2 if lo <= vz - z * U < hi else 0
+                            self.assertEqual(depth, expected, (name, y, z, vz, vy))
+
+    def test_no_part_floats_free_of_the_car(self):
+        for name, car in self.cars.items():
+            g = car_grid(car)
+            # the bogeys are their own entities under the car (kit.bogies), drawn in the cells around x
+            bogey = {(bx + d, 0, 2) for bx in BOGEY_X for d in (-1, 0, 1)}
+            occupied = {(x, y, z) for x, y, z, _ in g.occupied() if (x // U, y // U, z // U) not in bogey}
+            start = next(iter(occupied))
+            seen, stack = {start}, [start]
+            while stack:
+                x, y, z = stack.pop()
+                for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+                    n = (x + d[0], y + d[1], z + d[2])
+                    if n in occupied and n not in seen:
+                        seen.add(n)
+                        stack.append(n)
+            loose = occupied - seen
+            self.assertEqual(len(loose), 0, (name, len(loose), sorted(loose)[:5]))
 
 if __name__ == "__main__":
     unittest.main()
