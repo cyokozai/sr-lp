@@ -109,12 +109,14 @@ def coupler(x, material="gray_concrete", box="black_concrete"):
 
 def pantograph(x, frame="gray_concrete", insulator="white_concrete"):
     """Lowered PS16 diamond on the roof centre, x-2..x+2, z=1 and z=3 are its two side frames.
-      y=6  base frame: a 2/8 plate over the crown; four insulators as 3/8 posts at its outer corners,
-           each standing in the plate's corner so the post and the plate are one piece
+      y=6  base frame: 2/8 rails along both sides (z=1, z=3) and cross members at the ends, the roof
+           crown left showing between them; four insulators as 2/8 posts at the outer corners, each
+           standing in the corner next to the frame so the post and the frame are one piece
       y=7  the folded lower arms rest as flat plates on the insulators (x-2, x+2), the lattice rises
            from them (iron bars, x-1, x+1) to the collector shoe across the car at x (top of y=7).
     Seen from the side it climbs from both ends to the shoe: the top half of a flattened diamond."""
-    out = [cc("layer", (px, 6, z), frame, facing="up", layers=2) for px in range(x - 2, x + 3) for z in (1, 2, 3)]
+    out = [cc("layer", (px, 6, z), frame, facing="up", layers=2) for px in range(x - 2, x + 3) for z in (1, 3)]
+    out += [cc("layer", (px, 6, 2), frame, facing="up", layers=2) for px in (x - 2, x + 2)]
     for px in (x - 2, x + 2):
         for z in (1, 3):
             out.append(post((px, 6, z), toward=(x - px, 2 - z), material=insulator))
@@ -126,7 +128,7 @@ def pantograph(x, frame="gray_concrete", insulator="white_concrete"):
     return out
 
 
-def post(pos, toward, material, layers=3):
+def post(pos, toward, material, layers=2):
     """copycat_vertical_slice: a full-height square column `layers`/8 thick in the cell corner that
     `toward` (dx, dz signs) points to."""
     cx = 7 if toward[0] > 0 else 0
