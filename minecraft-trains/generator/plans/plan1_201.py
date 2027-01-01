@@ -20,7 +20,7 @@ PLAN = {
 LIV = Livery(body="orange_concrete", face="black_concrete", roof="light_gray_concrete",
              underframe="gray_concrete", seat="create:green_seat",
              door_header="orange_concrete")
-AC_BODY, AC_LOUVER, AC_DARK = "smooth_stone", "light_gray_concrete", "gray_concrete"
+AC_BODY = "smooth_stone"
 FRONT_GLASS = "minecraft:black_stained_glass"
 DRIVER_GLASS = "minecraft:gray_stained_glass"
 
@@ -43,7 +43,7 @@ def front(liv):
            right of centre, each set 1/8 into the panel
       y1-2 vermilion, flush with the black above
       y1-4 one chamfer at each corner, vermilion under the black; at y5 it steps in half blocks under the roof
-      y0   a thin half-height skirt either side of a slender coupler"""
+      y0   a thin half-height skirt either side of a coupler hanging from the body"""
     x, k, lamp, white = 0, liv.face, liv.lamp, "white_concrete"
     out = [cc("block", (x, y, z), liv.body) for y in (1, 2) for z in (1, 2, 3)]
     out += kit.front_corners(x, (1, 2), N, liv.body)
@@ -60,8 +60,16 @@ def front(liv):
             face_halves((x, 5, 2), N, k, white, 8, 7),
             face_halves((x, 5, 3), N, lamp, white, 7, 7)]
     out += [skirt_plate((x, 0, z), liv.underframe) for z in (1, 3)]
-    out.append(kit.place((x, 0, 2), "minecraft:chain", axis="x"))
+    out += coupler(x, depth=1)
     return out
+
+
+def coupler(x, depth=2):
+    """Coupler hanging from the underside of the body: the top half of (x, 0, 2), the outer `depth`
+    half blocks of it (1 = only the half under the cab front, 2 = the whole cell), so it touches the
+    body face to face instead of floating at mid height."""
+    halves = (0,) if depth == 1 else (0, 1)
+    return [octants((x, 0, 2), {(e, 1, s): "gray_concrete" for e in halves for s in (0, 1)})]
 
 
 def skirt_plate(pos, material):
@@ -71,40 +79,54 @@ def skirt_plate(pos, material):
 
 
 def ac_unit(x0, x1, liv):
-    """AU75-like packaged cooler over the roof crown (y=6, z=1..3): bevelled ends, sloped sides with
-    louvre stripes, two recessed condenser fans on top."""
+    """AU75-like packaged cooler over the roof crown (y=6, z=1..3): one flat box in one colour, its
+    long sides sloped down to the roof and both ends bevelled."""
     out = []
-    fans = {x0 + 1, x0 + 2, x1 - 2, x1 - 1}
     for x in range(x0, x1 + 1):
         if x in (x0, x1):
             toward = "east" if x == x0 else "west"
             out += [cc("slope", (x, 6, z), AC_BODY, facing=toward, half="bottom") for z in (1, 2, 3)]
             continue
-        side = AC_LOUVER if (x - x0) % 2 == 0 else AC_BODY
-        out.append(cc("slope_layer", (x, 6, 1), side, facing="south", half="bottom", layers=7))
-        out.append(cc("slope_layer", (x, 6, 3), side, facing="north", half="bottom", layers=7))
-        if x in fans:
-            out.append(octants((x, 6, 2), {(e, 0, s): AC_DARK for e in (0, 1) for s in (0, 1)}))
-        else:
-            out.append(cc("layer", (x, 6, 2), AC_BODY, facing="up", layers=8))
+        out.append(cc("slope_layer", (x, 6, 1), AC_BODY, facing="south", half="bottom", layers=7))
+        out.append(cc("layer", (x, 6, 2), AC_BODY, facing="up", layers=8))
+        out.append(cc("slope_layer", (x, 6, 3), AC_BODY, facing="north", half="bottom", layers=7))
+    return out
+
+
+def panto_plan(cx, cz):
+    """Top half of base cell (cx 0..4 along the car, cz 0..2 across) per 1/2-block quarter (east, south):
+    "frame" on the outline of a diamond whose points sit on the centre line at both ends, "frame" on the
+    cross bar under the shoe, "insulator" in the four outer corners, None elsewhere."""
+    out = {}
+    for e in (0, 1):
+        for s in (0, 1):
+            u, v = 2 * cx + e, 2 * cz + s
+            d = abs(u + 0.5 - 5) / 5 + abs(v + 0.5 - 3) / 3
+            if u in (0, 9) and v in (0, 5):
+                out[(e, s)] = "insulator"
+            elif 0.7 < d <= 1 or cx == 2:
+                out[(e, s)] = "frame"
+            else:
+                out[(e, s)] = None
     return out
 
 
 def pantograph(x):
-    """PS21-like diamond pantograph, lowered, on a raised base over the roof (x-2..x+2):
-      y6  base plate above the crown with four white insulators at its corners
-      y7  the folded frames as iron bars along the car at z1 and z3, cross members (dark flat panes)
-          between them, and the collector shoe across the car at x (dark flat pane)."""
-    base, frame = "gray_concrete", "black_concrete"
-    out = [cc("layer", (px, 6, z), base, facing="up", layers=5) for px in range(x - 2, x + 3) for z in (1, 2, 3)]
-    for px in (x - 2, x + 2):
-        for z, s in ((1, 0), (3, 1)):
-            out.append(octants((px, 6, z), {(0, 0, 0): base, (1, 0, 0): base, (0, 0, 1): base, (1, 0, 1): base,
-                                            (1 if px < x else 0, 1, s): "white_concrete"}))
-    out += [kit.place((px, 7, z), "minecraft:iron_bars", east=True, west=True, north=False, south=False)
-            for z in (1, 3) for px in (x - 1, x + 1)]
-    out += [cc("flat_pane", (px, 7, 2), frame, axis="y") for px in (x - 1, x + 1)]
-    out += [cc("flat_pane", (x, 7, z), frame, axis="y") for z in (1, 2, 3)]
+    """PS21-like diamond pantograph, lowered, seen mostly from above (x-2..x+2, z1..3):
+      y6  bottom half: a dark base plate at the crown. Top half, in 1/2 blocks (panto_plan): the folded
+          upper and lower frames in metal grey as a diamond outline, a cross bar at x, and four white
+          insulators in the corners
+      y7  the collector shoe across the car at x, a thin plate lying on the cross bar"""
+    base, frame, insulator = "gray_concrete", "iron_block", "white_concrete"
+    tops = {"frame": frame, "insulator": insulator}
+    out = []
+    for cx in range(5):
+        for cz in range(3):
+            parts = {(e, 0, s): base for e in (0, 1) for s in (0, 1)}
+            parts.update({(e, 1, s): tops[t] for (e, s), t in panto_plan(cx, cz).items() if t})
+            out.append(octants((x - 2 + cx, 6, 1 + cz), parts))
+    out += [kit.place((x, 7, z), "minecraft:iron_trapdoor", facing="north", half="bottom", open=False)
+            for z in (1, 2, 3)]
     return out
 
 
@@ -153,7 +175,7 @@ def kuha():
         underfloor_kuha(),
         front(liv),
         kit.end_wall(liv),
-        kit.coupler(34),
+        coupler(34),
         ac_unit(14, 21, liv),
     )
 
@@ -175,7 +197,7 @@ def moha():
         ac_unit(14, 21, liv),
         roof_conduit(list(range(1, 3)) + list(range(8, 14))),
         pantograph(5),
-        kit.coupler(0), kit.coupler(34),
+        coupler(0), coupler(34),
     )
 
 
