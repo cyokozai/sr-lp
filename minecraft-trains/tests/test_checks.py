@@ -89,6 +89,17 @@ class ValidateTest(unittest.TestCase):
         self.assertEqual(validate(ok, [(0, 35)]), [])
         self.assertTrue(any("above y=6" in e for e in validate(bad, [(0, 35)])))
 
+    def test_copycat_above_y6_must_hang_on_y6(self):
+        layer = lambda layers: {"Name": "copycats:copycat_layer", "Properties": {"facing": "up", "layers": str(layers)}}
+        nbt = GOOD_SLOPE_NBT
+        base = [block(1, 5, 6, 1, nbt)]                 # full-height copycat layer at y=6
+        ok = structure([block(0, 3, 0, 1), block(0, 16, 0, 1)] + base + [block(2, 5, 7, 1, nbt)],
+                       [BOGEY, layer(8), layer(1)])
+        loose = structure([block(0, 3, 0, 1), block(0, 16, 0, 1)] + base + [block(2, 8, 7, 1, nbt)],
+                          [BOGEY, layer(8), layer(1)])
+        self.assertEqual(validate(ok, [(0, 35)]), [])
+        self.assertTrue(any("y=6" in e for e in validate(loose, [(0, 35)])))
+
     def test_block_in_the_gap_between_cars_is_rejected(self):
         stone = {"Name": "minecraft:stone"}
         s = structure([block(0, 3, 0, 1), block(0, 16, 0, 1), block(0, 39, 0, 1), block(0, 52, 0, 1),
