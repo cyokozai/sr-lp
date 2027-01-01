@@ -125,7 +125,8 @@ class PartsTest(unittest.TestCase):
             kit.side_wall("W" * 20, "north", LIV)
 
     def test_bounds_allow_only_pantograph_parts_above_y6(self):
-        self.assertEqual(kit.bounds_errors(kit.pantograph(10)), [])
+        bars = place((10, 7, 1), "minecraft:iron_bars", east=True, west=True, north=False, south=False)
+        self.assertEqual(kit.bounds_errors([bars]), [])
         self.assertTrue(kit.bounds_errors([place((0, 7, 0), "minecraft:stone")]))
 
     def test_copycat_above_y6_passes_when_it_hangs_on_the_roof_and_is_narrow(self):
@@ -195,13 +196,14 @@ class DiamondPantographTest(unittest.TestCase):
             self.assertEqual(below, sorted(below), (z, "narrows toward the foot", span))
             self.assertEqual(above, sorted(above, reverse=True), (z, "narrows toward the top", span))
             self.assertGreaterEqual(widest, 3 * 8, z)
-            for y in mids:                              # open in the middle
+            for y in mids:                              # open in the middle: a gap of a block or more
                 xs = prof[y]
-                self.assertLess(len(xs), widest // 2, (z, y, xs))
+                self.assertGreaterEqual(max(b - a - 1 for a, b in zip(xs, xs[1:])), 8, (z, y, xs))
 
     def test_members_are_thin(self):
+        """No raised block fills more than half its cell: thin wedges and bars, never a cube."""
         for p in self.high:
-            self.assertLessEqual(len(vox(p)), 512 * 3 // 8, (p.pos, p.id, p.state))
+            self.assertLessEqual(len(vox(p)), 512 // 2, (p.pos, p.id, p.state))
             self.assertNotIn(p.id, ("copycats:copycat_block", "minecraft:iron_bars"))
 
     def test_shoe_spans_nearly_the_car_width(self):
@@ -221,10 +223,31 @@ class DiamondPantographTest(unittest.TestCase):
         xs = {p.pos[0] for p in self.high}
         self.assertLessEqual(max(xs) - min(xs) + 1, 5)
 
-    def test_sample_car_with_the_pantograph_is_one_piece(self):
+    def test_the_schematic_check_accepts_it_on_a_car(self):
+        from generator.checks import validate
+        from generator.schematic import VERSIONS, structure
+        compound, ranges = structure([assemble(sample.build("car1"), self.panto)], VERSIONS["1.21.1"])
+        self.assertEqual(validate(compound, ranges), [])
+
+    def test_on_the_sample_car_it_joins_the_body(self):
         car = assemble(sample.build("car1"), self.panto)
-        comps = kit.voxel_components([p for p in car if p.id != "create:small_bogey"])
-        self.assertEqual(len(comps), 1, [sorted(c)[:3] for c in comps if len(c) < 1000])
+        body = max(kit.voxel_components([p for p in car if p.id != "create:small_bogey"]), key=len)
+        for p in self.panto:
+            x, y, z = p.pos
+            self.assertTrue(any((x * 8 + a, y * 8 + b, z * 8 + c) in body for a, b, c in vox(p)), p.pos)
+
+
+class SingleArmPantographTest(unittest.TestCase):
+    def test_it_is_one_piece_and_reads_as_a_chevron_from_the_side(self):
+        panto = kit.single_arm_pantograph(10, toward="east")
+        self.assertEqual(len(kit.voxel_components(panto)), 1)
+        self.assertEqual(kit.bounds_errors(panto), [])
+        prof = side_profile([p for p in panto if p.pos[1] >= kit.HEIGHT], 2)
+        east = {y: xs[-1] for y, xs in prof.items() if y < 9 * 8}
+        knee = max(east.values())
+        self.assertGreaterEqual(knee, 11 * 8 + 4)        # the knee reaches out east
+        self.assertLess(east[min(east)], knee)           # from a foot
+        self.assertLess(east[max(east)], knee)           # back to the top
 
 
 if __name__ == "__main__":

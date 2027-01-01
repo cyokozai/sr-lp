@@ -100,6 +100,11 @@ class ValidateTest(unittest.TestCase):
         self.assertEqual(validate(ok, [(0, 35)]), [])
         self.assertTrue(any("y=6" in e for e in validate(loose, [(0, 35)])))
 
+    def test_unknown_block_above_y6_is_rejected(self):
+        odd = {"Name": "minecraft:diamond_block"}
+        s = structure([block(0, 3, 0, 1), block(0, 16, 0, 1), block(1, 5, 7, 1)], [BOGEY, odd])
+        self.assertTrue(any("above y=6" in e for e in validate(s, [(0, 35)])))
+
     def test_block_in_the_gap_between_cars_is_rejected(self):
         stone = {"Name": "minecraft:stone"}
         s = structure([block(0, 3, 0, 1), block(0, 16, 0, 1), block(0, 39, 0, 1), block(0, 52, 0, 1),

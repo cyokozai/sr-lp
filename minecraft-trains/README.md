@@ -33,7 +33,7 @@ out/geometry/<案>.json                             キャンバス用の形デ�
 ## 座標
 
 - 1 両は長さ 35（x）、幅 5（z）、高さ 7（y=0〜6）。1 ブロックは約 0.57 m です。
-- y=0 は線路の 1 つ上（台車の段）で、床の上面は y=2 です。パンタグラフの部品（`kit.PANTO_IDS`）だけが y≥7 に出られます。
+- y=0 は線路の 1 つ上（台車の段）で、床の上面は y=2 です。y≥7 に出られるのはパンタグラフだけです。`kit.PANTO_IDS` のブロック（鉄格子・鎖など）か、y=6 から 1/8 単位で途切れずにつながり、長さ（x の幅）が 5 ブロック以内のコピーキャットの塊に限ります（`kit.raised_errors`）。
 - 先頭車の前頭部は x=0 です。z=0 が北側、z=4 が南側です。
 - 台車 `create:small_bogey` は各車の x=6 と x=28（y=0、z=2）にあります。
 
@@ -70,9 +70,24 @@ def build(car):          # car は "car1" "car2" "car3"
 | `end_wall(liv, …)` | 妻面（貫通扉と幌の枠） |
 | `front_corners` / `front_windows` / `lower_front` / `front_skirt` / `coupler` | 前面の部品 |
 | `underfloor(boxes)` | 床下機器（台車に当たると例外） |
-| `ac_unit` / `ventilator` / `panto_base` / `pantograph` / `single_arm_pantograph` | 屋根上の機器 |
+| `ac_unit` / `ventilator` / `panto_base` | 屋根上の機器 |
+| `diamond_pantograph(x, frame, shoe, insulator, base)` / `single_arm_pantograph(x, toward, …)` | パンタグラフ（下の節） |
 | `bogies()` | 台車 2 個 |
 | `turn` / `mirror_x` | 車両を回す・前後を反転する |
+
+### パンタグラフ
+
+`diamond_pantograph(x)` は、PS16・PS21 を半分ほど上げた形の菱形パンタです。中心線は x 列の西の面にあり、x-2〜x+1 の 4 ブロックを使います。台座（`panto_base`）も含めて返すので、案の側で台座を別に置く必要はありません。
+
+- 横から見ると、z=1 と z=3 の 2 枚の枠が菱形に見えます。足は y=7.0 の中心線、膝は中心から 2 ブロック外の y=8.0、頂点は y=9.0 です。
+- 腕は `copycat_slope_layer` の薄いくさび 2 個でできています。1 個は腕の線の下に立ち、もう 1 個は線の上から下がります。2 個は継ぎ目で重なるので、1/8 単位で途切れません。中は空いています。
+- 足の下の台座には、半ブロック幅の碍子が立ちます（`copycat_half_layer`。半分は台座と同じ 2/8、もう半分が 1 ブロックの高さ）。膝には 2 枚の枠をつなぐ 2/8 の横桟があります。
+- 舟は y=9 の下端に、車体の幅いっぱい（z=0〜4）に渡した 4/8 × 2/8 の棒です。
+- 素材は `frame`（既定 `smooth_stone`）、`shoe`（`iron_block`）、`insulator`（`white_concrete`）、`base`（`gray_concrete`）で変えられます。
+
+`single_arm_pantograph(x, toward)` は、その片側だけを屋根の中央（z=2）に 1 枚立てたシングルアームです。膝は `toward` の側に出ます。
+
+Copycats+ には、細い斜めの棒の形がありません。斜めを作れるのは斜面の形（くさび）だけで、どれも 1 ブロックの奥行きを持ちます。そのため枠は、横から見ると細く、斜めや正面から見ると 1 ブロック幅の板になります。画像ではくさびが 1/8 の段に描かれますが、ゲームでは Copycats+ のモデル（`CopycatSlopeModelCore.assembleSlope`）のとおり滑らかな斜面になるはずです（未確認）。
 
 塗り分けは `Livery`（車体色、屋根、前面、帯、ガラス、灯具など）で渡します。灯具の既定は `glowstone` で、画像では影を付けません。
 
@@ -86,7 +101,7 @@ def build(car):          # car は "car1" "car2" "car3"
 
 生成のたびに次を確かめ、1 つでも落ちたらファイルを書きません（`checks.py`）。
 
-- 寸法（x 0〜34、z 0〜4、y 0〜6。パンタの部品だけ y≥7）
+- 寸法（x 0〜34、z 0〜4、y 0〜6。y≥7 はパンタだけ。コピーキャットは y=6 につながる幅 5 ブロック以内の塊に限る）
 - `copycat_board` を使わない（設計図でのクラッシュ #447/#453/#454/#467）
 - Copycats+ の単一素材は `id` が `copycats:copycat`、`Material` と `Item` が一致する
 - multistate は `id` が `copycats:multistate_copycat`、`material_data` だけを持つ（#414）
