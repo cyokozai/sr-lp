@@ -91,5 +91,64 @@ class Plan2Test(unittest.TestCase):
         self.assertFalse(any(has_lamp(p) for pos, p in cells.items() if pos[1] >= 6))
 
 
+def voxel_components(placements):
+    """6-connected groups of occupied 1/8 voxels, largest first, each as a set of (x, y, z)."""
+    g = car_grid(placements)
+    filled = {(x, y, z) for x, y, z, _ in g.occupied()}
+    groups = []
+    while filled:
+        start = filled.pop()
+        group, todo = {start}, [start]
+        while todo:
+            x, y, z = todo.pop()
+            for d in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1), (0, 0, -1)):
+                n = (x + d[0], y + d[1], z + d[2])
+                if n in filled:
+                    filled.remove(n)
+                    group.add(n)
+                    todo.append(n)
+        groups.append(group)
+    return sorted(groups, key=len, reverse=True)
+
+
+class ConnectedTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.cars = build_cars(plan)
+
+    def test_no_part_floats_free_of_the_car_body(self):
+        # the bogey preview shape is display only (Create draws it on the rail), so it is left out
+        for name, car in self.cars.items():
+            groups = voxel_components([p for p in car if p.id != "create:small_bogey"])
+            loose = [(len(g), min(g)) for g in groups[1:]]
+            self.assertEqual(loose, [], name)
+
+    def panto_voxels(self):
+        x0, x1 = (plan.PANTO_X - 3) * 8, (plan.PANTO_X + 4) * 8
+        part = [p for p in self.cars["car2"] if p.pos[1] >= HEIGHT - 1 and x0 <= p.pos[0] * 8 < x1]
+        return voxel_components(part)
+
+    def test_pantograph_stands_on_its_base_plate_in_one_piece(self):
+        groups = self.panto_voxels()
+        panto = groups[0]
+        ys = {v[1] for v in panto}
+        self.assertEqual(min(ys), (HEIGHT - 1) * 8, "reaches down to the base plate on the roof")
+        self.assertEqual(max(ys), (HEIGHT + 1) * 8 - 1, "the shoe is at the top of y=7")
+        above = {v for g in groups for v in g if v[1] >= HEIGHT * 8}
+        self.assertLessEqual(above, panto, "every part above the roof hangs on the base")
+
+    def test_pantograph_rises_from_both_ends_to_the_shoe_like_a_lowered_diamond(self):
+        top = {}
+        for x, y, _ in self.panto_voxels()[0]:
+            if y >= HEIGHT * 8:
+                top[x // 8] = max(top.get(x // 8, 0), y)
+        xs = sorted(top)
+        self.assertEqual(xs, list(range(plan.PANTO_X - 2, plan.PANTO_X + 3)), top)
+        heights = [top[x] for x in xs]
+        self.assertEqual(heights, heights[::-1], "symmetric")
+        self.assertLess(heights[0], heights[1], "lower at the ends")
+        self.assertLessEqual(heights[1], heights[2], "highest at the shoe")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -60,8 +60,7 @@ def front(liv):
       y=1   face over the recessed underframe strip; coupler and brake hoses below"""
     x, n, b = 0, "west", liv.body
     out = [kit.face_halves((x, 1, z), n, b, liv.underframe, FACE, FACE - 2) for z in (1, 2, 3)]
-    out += kit.coupler(x)
-    out += [place((x, 0, z), "minecraft:chain", axis="y") for z in (1, 3)]
+    out += coupler(x)
     out += [stepped_corner((x, y, z), b) for y in (1, 2, 3, 4) for z in (0, 4)]
     out += [relief((x, 2, 1), n, b, front=OPEN, back={"tl": b, "tr": b, "bl": liv.tail, "br": b}),
             relief((x, 2, 2), n, b, front=OPEN, back={q: b for q in OPEN}),
@@ -98,6 +97,44 @@ def mullion(pos, toward, material, layers=2):
     step = -layers if toward == "south" else layers
     return kit.oriented("copycats:copycat_vertical_slice", pos, kit.mat(material), layers=str(layers),
                         solid=[(0, 0, edge), (0, 7, edge)], empty=[(0, 0, edge + step), (layers, 0, edge)])
+
+
+def coupler(x, material="gray_concrete", box="black_concrete"):
+    """Coupler at the car end x (0 or LENGTH-1): kit's beam head, held by a draft-gear box hung from the
+    floor in the next cell inward, so the head runs back under the body instead of hanging in the air."""
+    inward = 1 if x == 0 else -1
+    return [cc("beam", (x, 0, 2), material, axis="x"),
+            cc("layer", (x + inward, 0, 2), box, facing="down", layers=6)]
+
+
+def pantograph(x, frame="gray_concrete", insulator="white_concrete"):
+    """Lowered PS16 diamond on the roof centre, x-2..x+2, z=1 and z=3 are its two side frames.
+      y=6  base frame: a 2/8 plate over the crown; four insulators as 3/8 posts at its outer corners,
+           each standing in the plate's corner so the post and the plate are one piece
+      y=7  the folded lower arms rest as flat plates on the insulators (x-2, x+2), the lattice rises
+           from them (iron bars, x-1, x+1) to the collector shoe across the car at x (top of y=7).
+    Seen from the side it climbs from both ends to the shoe: the top half of a flattened diamond."""
+    out = [cc("layer", (px, 6, z), frame, facing="up", layers=2) for px in range(x - 2, x + 3) for z in (1, 2, 3)]
+    for px in (x - 2, x + 2):
+        for z in (1, 3):
+            out.append(post((px, 6, z), toward=(x - px, 2 - z), material=insulator))
+            out.append(place((px, 7, z), "minecraft:iron_trapdoor", facing="north", half="bottom", open=False))
+    for px in (x - 1, x + 1):
+        for z in (1, 3):
+            out.append(place((px, 7, z), "minecraft:iron_bars", east=True, west=True, north=False, south=False))
+    out += [place((x, 7, z), "minecraft:iron_trapdoor", facing="north", half="top", open=False) for z in (1, 2, 3)]
+    return out
+
+
+def post(pos, toward, material, layers=3):
+    """copycat_vertical_slice: a full-height square column `layers`/8 thick in the cell corner that
+    `toward` (dx, dz signs) points to."""
+    cx = 7 if toward[0] > 0 else 0
+    cz = 7 if toward[1] > 0 else 0
+    ox = cx - (layers if toward[0] > 0 else -layers)
+    oz = cz - (layers if toward[1] > 0 else -layers)
+    return kit.oriented("copycats:copycat_vertical_slice", pos, kit.mat(material), layers=str(layers),
+                        solid=[(cx, 0, cz), (cx, 7, cz)], empty=[(ox, 0, cz), (cx, 0, oz)])
 
 
 def cab_partition(liv, x=2, material="gray_concrete"):
@@ -152,9 +189,10 @@ def underfloor_kuha(liv):
     g, k = "light_gray_concrete", liv.equipment
     tanks = [cc("beam", (x, 0, z), g, axis="x") for x in range(10, 15) for z in (1,)]
     tanks += [cc("beam", (x, 0, 3), g, axis="x") for x in range(18, 23)]
+    # each tank ends against a box hung from the floor, the way its brackets hold it up
     return tanks + kit.underfloor([
-        (16, 18, 1, 5, k), (20, 24, 1, 4, liv.underframe),
-        (9, 12, 3, 4, k), (14, 16, 3, 6, liv.underframe), (24, 25, 3, 5, k),
+        (9, 9, 1, 6, k), (15, 18, 1, 5, k), (20, 24, 1, 4, liv.underframe),
+        (9, 12, 3, 4, k), (14, 17, 3, 6, liv.underframe), (23, 25, 3, 5, k),
         (9, 25, 2, 2, liv.underframe),
     ])
 
@@ -176,7 +214,7 @@ def lead_car(liv, underfloor):
         underfloor,
         front(liv),
         kit.end_wall(liv),
-        kit.coupler(kit.LENGTH - 1, normal="east"),
+        coupler(kit.LENGTH - 1),
         vents(VENTS_CAB),
     )
 
@@ -193,12 +231,11 @@ def middle_car(liv):
         underfloor_moha(liv),
         kit.end_wall(liv, x=0, normal="west"),
         kit.end_wall(liv),
-        kit.coupler(0),
-        kit.coupler(kit.LENGTH - 1, normal="east"),
+        coupler(0),
+        coupler(kit.LENGTH - 1),
         vents(VENTS_MID),
-        kit.panto_base(PANTO_X - 1, PANTO_X + 1),
-        kit.pantograph(PANTO_X),
-        conduit(PANTO_X + 2, kit.LENGTH - 2),
+        pantograph(PANTO_X),
+        conduit(PANTO_X + 3, kit.LENGTH - 2),
     )
 
 
