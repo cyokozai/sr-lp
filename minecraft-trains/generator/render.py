@@ -4,11 +4,15 @@ Every view is an orthographic projection with a camera direction. Exposed voxel 
 into a depth buffer; glass is drawn in a second pass and blended over what is behind it; edges are
 outlined at the silhouette, where depth jumps and where the surface turns.
 
-Lighting is what makes 1/8-block detail readable. A light from the viewer's upper left (fixed to the
-camera, so every view is lit the same way) shades each face by a smoothed surface normal, so a voxel
-staircase reads as one slope and a rounded roof reads as round. Each face also casts a shadow ray
-toward the light: recesses under an overhang (a window under the letterboard, a door under its header)
-go dark. Faces next to other solids get a little ambient occlusion. Axis views also darken with depth.
+Lighting is what makes 1/8-block detail readable, but the renders are also how people judge a design's
+colours, so a face must still read as its material (tests/test_render.py LegendColourTest). The light
+sits just above and slightly right of the viewer (fixed to the camera, so every view is lit the same
+way): a face turned to the viewer shows its legend colour, the top and the long side of an isometric
+view stay close to it, and the end face is a step darker so the corner reads. Each face is shaded by a
+smoothed surface normal, so a voxel staircase reads as one slope and a rounded roof reads as round.
+Each face also casts a shadow ray toward the light: recesses under an overhang (a window under the
+letterboard, a door under its header) go a little darker. Faces next to other solids get a little
+ambient occlusion. Axis views also darken with depth.
 """
 
 import math
@@ -26,12 +30,16 @@ EDGE = (25, 25, 28)
 SHADE = {(0, 1, 0): 1.0, (0, -1, 0): 0.5, (1, 0, 0): 0.78, (-1, 0, 0): 0.78, (0, 0, 1): 0.9, (0, 0, -1): 0.9}
 GLASS_ALPHA = 0.55
 SKY = (196, 212, 228)      # reflected in glass
-LIGHT = (-0.35, 0.75, 0.55)  # (right, up, towards viewer) in camera terms
-AMBIENT = 0.36
-EXPOSURE = 1.32
-SHADOW_STEPS = 16          # half-voxel steps along the light ray (8 voxels = 1 block): only nearby
+LIGHT = (0.08, 0.4, 0.91)  # (right, up, towards viewer) in camera terms. Slightly right, so the long
+                           # side of an isometric view (on the right) is lit more than the end face.
+AMBIENT = 0.7              # high, so no visible face falls to a brown or grey version of its colour
+EXPOSURE = 1.03            # a face turned to the viewer comes out at its legend colour, not brighter
+SHADOW_FROM = (-0.35, 0.75, 0.55)  # direction of the cast shadows, camera terms: from the upper left,
+                           # steep enough that an overhang shades the recess under it. Faces turned away
+                           # from it (the long side of an isometric view) take no cast shadow.
+SHADOW_STEPS = 16          # half-voxel steps along the shadow ray (8 voxels = 1 block): only nearby
                            # overhangs cast, so recesses read without hiding what is in them
-SHADOW = 0.45              # light left in a shadow. Minecraft has no cast shadows, only soft corner
+SHADOW = 0.8               # brightness left in a shadow. Minecraft has no cast shadows, only soft corner
                            # darkening, so the preview keeps shadows light: a readability aid.
 NORMAL_BLEND = 0.0         # share of the face's own normal in the shading normal (0: fully smoothed)
 
@@ -205,8 +213,9 @@ def render(grid, view, scale=3, section_x=None, ticks=True, x_range=None):
     sub = 1 if axis_view else 4
     palette = [None] + [(_hex(hx), gl) for hx, gl in grid.palette[1:]]
     glow = {i for i, e in enumerate(grid.palette) if e and e[0].upper() in EMISSIVE_RGB}
-    light = _norm(tuple(LIGHT[0] * right[i] + LIGHT[1] * up[i] + LIGHT[2] * c[i] for i in range(3)))
-    lit = _Lighting(grid, palette, section_x, light, x_range)
+    def world(v):
+        return _norm(tuple(v[0] * right[i] + v[1] * up[i] + v[2] * c[i] for i in range(3)))
+    lit = _Lighting(grid, palette, section_x, world(LIGHT), world(SHADOW_FROM), x_range)
     normals = []      # per-pixel shading normal ids index into this list
     normal_id = {}
 
@@ -303,9 +312,10 @@ def render(grid, view, scale=3, section_x=None, ticks=True, x_range=None):
 class _Lighting:
     """Shading of voxel faces: smoothed normal, shadow ray toward the light, ambient occlusion."""
 
-    def __init__(self, grid, palette, section_x, light, x_range=None):
+    def __init__(self, grid, palette, section_x, light, shadow_from, x_range=None):
         self.g = grid
         self.light = light
+        self.shadow_from = shadow_from
         sx, sy, sz = grid.sx, grid.sy, grid.sz
         solid = bytearray(len(grid.cells))
         cut = section_x if section_x is not None else -1
@@ -352,8 +362,6 @@ class _Lighting:
             n = _norm(tuple(NORMAL_BLEND * a + (1 - NORMAL_BLEND) * b for a, b in zip(nv, sn)))
         L = self.light
         diff = max(0.0, n[0] * L[0] + n[1] * L[1] + n[2] * L[2])
-        if diff > 0:
-            diff *= self.transmit(x, y, z, nv)  # glass too: the frame's shadow shows the recess
         ao = 1.0
         if not glass:
             ox, oy, oz = x + nv[0], y + nv[1], z + nv[2]
@@ -366,11 +374,14 @@ class _Lighting:
                         d.insert(axis, 0)
                         count += self.at(ox + d[0], oy + d[1], oz + d[2])
             ao = 1.0 - 0.045 * count
-        return (AMBIENT + (1 - AMBIENT) * diff) * ao, n
+        # glass too: the frame's shadow shows the recess
+        return (AMBIENT + (1 - AMBIENT) * diff) * ao * self.transmit(x, y, z, nv), n
 
     def transmit(self, x, y, z, nv):
-        """1 when the light reaches the face, SHADOW when a solid voxel is in the way."""
-        L = self.light
+        """1 when nothing is in the way toward SHADOW_FROM, SHADOW when a solid voxel is."""
+        L = self.shadow_from
+        if nv[0] * L[0] + nv[1] * L[1] + nv[2] * L[2] <= 0:
+            return 1.0  # the ray would run into the face's own wall
         px, py, pz = x + 0.5 + nv[0] * 0.55, y + 0.5 + nv[1] * 0.55, z + 0.5 + nv[2] * 0.55
         sx, sy, sz = self.dims
         solid = self.solid
