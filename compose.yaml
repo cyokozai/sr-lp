@@ -1,0 +1,36 @@
+x-devtools: &devtools
+  build: ./dev/screenshot
+  image: sr-lp-devtools
+  profiles: ["screenshot"]
+  environment:
+    LANG: C.UTF-8
+    BASE_URL: http://caddy
+
+services:
+  caddy: # サービス名は caddy のまま（制約 10 節）
+    image: caddy:2-alpine
+    ports: ["${SR_LP_PORT:-8080}:80"] # http://localhost:8080。埋まっているときだけ SR_LP_PORT で変える
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./public:/srv:ro
+
+  screenshot:
+    <<: *devtools
+    depends_on: [caddy]
+    volumes:
+      - ./public:/app/public:ro
+      - ./screenshots:/app/screenshots
+    command: ["node", "shot.mjs"]
+
+  e2e:
+    <<: *devtools
+    depends_on: [caddy]
+    command: ["node", "site.mjs"]
+
+  images:
+    <<: *devtools
+    volumes:
+      - ./brand:/app/brand:ro
+      - ./dev/placeholders:/app/dev/placeholders:ro
+      - ./public:/app/public
+    command: ["node", "images.mjs"]

@@ -1,0 +1,821 @@
+:root {
+  /* 色（ガイド 05 章と駅サイン・列車表示のまとめから） */
+  --green: #1e6b34; /* 芝グリーン（コーポレートカラー）。白と 6.55:1、--soft と 6.0:1 */
+  --green-dark: #164f27; /* 芝グリーンの濃い側。押したときの地。白と 9.4:1 */
+  --shu: #c8102e; /* 朱。朝日（紋章と「山」の丸）だけに使う */
+  --asahi: #f2c94c; /* 朝日の黄。反転のときの朱の代わり。丸だけに使い、文字には使わない */
+  --cream: #f3ead3; /* 芝クリーム。車体の地色 */
+  --ai: #2c5aa0; /* 遠新線（EN）の藍。白と 6.82:1 */
+  --kaki: #d96c1e; /* 博新線（HS）の柿。白と 3.43:1。小さな白文字を載せない */
+  --ink: #1f2a33; /* 本文。白と 14.61:1、--soft と 13.4:1 */
+  --ink-sub: #4a5668; /* 補足。白と 7.44:1、--soft と 6.8:1 */
+  --rule: #d5dbd3; /* 罫線 */
+  --soft: #f1f5f0; /* 薄い地（節を交互に分ける） */
+  --white: #ffffff;
+  --rule-reverse: rgba(255, 255, 255, 0.25); /* 芝グリーンの地の薄い罫線 */
+  --shadow: 0 1px 3px rgba(31, 42, 51, 0.12), 0 1px 2px rgba(31, 42, 51, 0.06);
+
+  /* 書体 */
+  --font-body: "Noto Sans JP", sans-serif;
+  --font-mincho: "Noto Serif JP", serif; /* 社名・駅名（900） */
+  --font-roman: "Shippori Mincho B1", serif; /* 英名・ローマ字（700、大文字、字間 0.32em） */
+  --font-num: "Libre Franklin", sans-serif; /* 数字・駅番号（700） */
+
+  /* 幅と余白 */
+  --wrap: 1120px;
+  --gutter: 16px;
+  --section-space: 40px;
+  --header-crest: 34px;
+  --radius: 6px;
+}
+
+@media (min-width: 768px) {
+  :root {
+    --gutter: 32px;
+    --section-space: 56px;
+    --header-crest: 42px;
+  }
+}
+
+@media (min-width: 1280px) {
+  :root {
+    --gutter: 40px;
+    --section-space: 64px;
+  }
+}
+
+/* 初期化 */
+*, *::before, *::after { box-sizing: border-box; }
+body, h1, h2, h3, p, ul, dl, dd, figure { margin: 0; }
+ul { padding: 0; list-style: none; }
+img { max-width: 100%; height: auto; }
+button { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  font-family: var(--font-body);
+  font-weight: 400;
+  font-size: 0.9375rem;
+  line-height: 1.7;
+  color: var(--ink);
+  background: var(--white);
+}
+
+a { color: var(--green); }
+a:hover { color: var(--ink); }
+
+:focus-visible {
+  outline: 3px solid var(--green);
+  outline-offset: 3px;
+}
+
+.wrap {
+  max-width: calc(var(--wrap) + var(--gutter) * 2);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.num {
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.en {
+  font-family: var(--font-roman);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.32em;
+}
+
+.icon {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 「準備中」の札 */
+.pending-tag {
+  display: inline-block;
+  white-space: nowrap;
+  margin-left: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  font-size: 0.75rem;
+  line-height: 1.6;
+  color: var(--ink-sub);
+  background: var(--white);
+}
+.pending-tag--reverse {
+  border-color: var(--rule-reverse);
+  color: var(--white);
+  background: transparent;
+}
+
+/* スキップリンク: フォーカスするまでは画面の外 */
+.skip-link {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  z-index: 10;
+  padding: 10px 16px;
+  min-height: 44px;
+  background: var(--green);
+  color: var(--white);
+  font-weight: 700;
+}
+.skip-link:not(:focus) {
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  min-height: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.skip-link:focus-visible { outline-color: var(--ink); }
+
+/* ロゴ: 紋章＋社名（源ノ明朝 Heavy）＋「山」の右肩の朱の丸。余白は紋章の高さの 1/4 */
+.logo {
+  display: inline-flex;
+  align-items: center;
+  gap: calc(var(--crest) * 0.22);
+  padding: calc(var(--crest) / 4);
+  margin: calc(var(--crest) / -4);
+  color: var(--green);
+  text-decoration: none;
+  --crest: var(--header-crest);
+}
+.logo-crest {
+  width: var(--crest);
+  height: var(--crest);
+  flex: none;
+}
+.logo-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45em;
+}
+.logo-name {
+  font-family: var(--font-mincho);
+  font-weight: 900;
+  font-size: calc(var(--crest) * 0.56);
+  line-height: 1;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.logo-en {
+  font-family: var(--font-roman);
+  font-weight: 700;
+  font-size: 0.75rem;
+  line-height: 1;
+  letter-spacing: 0.32em;
+}
+/* 「山」の右肩の丸。位置はガイドの横組みロゴ（文字 72 に対して中心 0.765em・中央から 0.375em 上、直径 0.17em）から。
+   疑似要素で描くと読み上げの名前が「芝山 旅客鉄道」に割れるので、文字の背景に描く */
+.logo-yama {
+  --sun: var(--shu);
+  background: radial-gradient(circle 0.085em at 0.765em 0.37em, var(--sun) 96%, transparent) no-repeat;
+  /* 背景で描くので、印刷の既定（背景を省く）でも丸を残す */
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+.logo--reverse { color: var(--white); }
+.logo--reverse .logo-yama { --sun: var(--asahi); }
+
+/* ヘッダー: 社名の行 → 運行情報の帯 → 主ナビ */
+.site-header { background: var(--white); }
+.site-header__top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 64px;
+  padding-block: 10px;
+}
+.site-title {
+  margin-right: auto;
+  font-size: inherit;
+  line-height: 1;
+}
+/* 採用情報（準備中）。狭い幅では MENU の左に 2 段で詰める */
+.utility {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--ink-sub);
+}
+.utility .pending-tag { margin-left: 0; }
+@media (min-width: 600px) {
+  .utility {
+    flex-direction: row;
+    align-items: center;
+    font-size: 0.8125rem;
+  }
+  .utility .pending-tag { margin-left: 6px; }
+}
+
+.nav-toggle {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 6px;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--green);
+  cursor: pointer;
+}
+.nav-toggle__bar,
+.nav-toggle__bar::before,
+.nav-toggle__bar::after {
+  display: block;
+  width: 26px;
+  height: 3px;
+  background: var(--green);
+  transition: transform 0.2s, background-color 0.2s;
+}
+.nav-toggle__bar {
+  position: relative;
+  margin-top: 8px;
+}
+.nav-toggle__bar::before,
+.nav-toggle__bar::after {
+  content: "";
+  position: absolute;
+  left: 0;
+}
+.nav-toggle__bar::before { top: -8px; }
+.nav-toggle__bar::after { top: 8px; }
+.nav-toggle__text {
+  margin-top: 6px;
+  font-family: var(--font-num);
+  font-weight: 700;
+  font-size: 0.75rem;
+  line-height: 1;
+  letter-spacing: 0.08em;
+}
+.nav-toggle[aria-expanded="true"] .nav-toggle__bar { background: transparent; }
+.nav-toggle[aria-expanded="true"] .nav-toggle__bar::before { transform: translateY(8px) rotate(45deg); }
+.nav-toggle[aria-expanded="true"] .nav-toggle__bar::after { transform: translateY(-8px) rotate(-45deg); }
+
+/* 運行情報の帯 */
+.operation {
+  background: var(--green);
+  color: var(--white);
+}
+.operation__inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding-block: 10px;
+}
+.operation__label {
+  flex: none;
+  padding: 2px 18px 2px 10px;
+  background: var(--white);
+  color: var(--green);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  line-height: 1.6;
+  clip-path: polygon(0 0, calc(100% - 8px) 0, 100% 50%, calc(100% - 8px) 100%, 0 100%);
+}
+.operation__text {
+  flex: 1 1 14em;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.operation__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  flex-basis: 100%;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 4px 14px;
+  border: 1px dashed var(--white);
+  border-radius: 999px;
+  color: var(--white);
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.chip__pending {
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+@media (min-width: 1024px) {
+  .operation__links { flex-basis: auto; }
+}
+
+/* 主ナビ */
+.global-nav {
+  border-bottom: 3px solid var(--green);
+  background: var(--white);
+}
+.global-nav__list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.global-nav__list a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding-inline: 4px;
+  color: var(--ink);
+  font-weight: 700;
+  text-decoration: none;
+}
+.global-nav__list a .icon { color: var(--green); }
+.global-nav__list a:hover { color: var(--green); text-decoration: underline; }
+
+/* JS が動いているときだけ、狭い幅ではメニューを畳む */
+.js-enabled .global-nav__list {
+  grid-template-columns: 1fr;
+  border-top: 1px solid var(--rule);
+}
+.js-enabled .global-nav__list[data-open="false"] { display: none; }
+.js-enabled .global-nav__list a { border-bottom: 1px solid var(--rule); }
+
+@media (min-width: 768px) {
+  .nav-toggle { display: none; }
+  .global-nav__list,
+  .js-enabled .global-nav__list,
+  .js-enabled .global-nav__list[data-open="false"] {
+    display: flex;
+    justify-content: center;
+    border-top: 0;
+  }
+  .global-nav__list li + li { border-left: 1px solid var(--rule); }
+  .global-nav__list a,
+  .js-enabled .global-nav__list a {
+    min-height: 52px;
+    padding-inline: 24px;
+    border-bottom: 0;
+  }
+}
+
+/* 節 */
+.section { padding-block: var(--section-space); }
+.section--tight { padding-block: 16px 0; }
+.section--soft { background: var(--soft); }
+.section-title {
+  margin-bottom: 20px;
+  padding-left: 12px;
+  border-left: 5px solid var(--green);
+  font-size: 1.375rem;
+  line-height: 1.4;
+}
+.section-title .en {
+  margin-left: 10px;
+  font-size: 0.75rem;
+  color: var(--ink-sub);
+  white-space: nowrap;
+}
+.section-note {
+  margin-block: 12px;
+  font-size: 0.8125rem;
+  color: var(--ink-sub);
+}
+
+/* バナー（カルーセル） */
+.banners { padding-top: 20px; }
+.carousel {
+  max-width: 880px;
+  margin-inline: auto;
+}
+.carousel__viewport {
+  overflow: hidden;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  touch-action: pan-y;
+}
+.carousel__track { display: flex; }
+.carousel__slide {
+  flex: 0 0 100%;
+  min-width: 0;
+}
+/* JS が無いときは 1 枚目だけ */
+.carousel__slide + .carousel__slide { display: none; }
+.js-enabled .carousel__slide + .carousel__slide { display: block; }
+.js-enabled .carousel__track { transition: transform 0.5s ease; }
+.banner { background: var(--white); }
+.banner__frame {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--soft);
+}
+@media (min-width: 768px) {
+  .banner__frame { aspect-ratio: 2 / 1; }
+}
+@media (min-width: 1024px) {
+  .banner__frame { aspect-ratio: 5 / 2; }
+}
+.banner__img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  user-select: none;
+}
+.banner__img.is-placeholder { image-rendering: pixelated; }
+.placeholder-tag {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  padding: 2px 10px;
+  border-radius: 3px;
+  background: var(--ink);
+  color: var(--white);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.banner__caption {
+  padding: 10px 14px;
+  border-top: 3px solid var(--green);
+  font-weight: 700;
+  text-align: center;
+}
+.carousel__controls {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+}
+.carousel__btn {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--green);
+  cursor: pointer;
+}
+.carousel__btn .icon { width: 22px; height: 22px; stroke-width: 2.4; }
+.carousel__btn:hover { background: var(--soft); }
+.carousel__pause { margin-left: 8px; border: 1px solid var(--rule); }
+.carousel__pause .icon--play,
+.carousel__pause[data-paused="true"] .icon--pause { display: none; }
+.carousel__pause[data-paused="true"] .icon--play { display: block; }
+.carousel__dots { display: flex; }
+.carousel__dot {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.carousel__dot::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--green);
+  border-radius: 50%;
+}
+.carousel__dot[aria-current="true"]::before { background: var(--green); }
+
+/* 近道（時刻表・運賃・路線図・きっぷ・ご利用案内） */
+.shortcuts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+@media (min-width: 768px) {
+  .shortcuts { grid-template-columns: repeat(5, 1fr); gap: 12px; }
+}
+/* 行き先がまだ無いので、押せるカードに見せない（影・上の色線なし、点線の枠と薄い地） */
+.shortcut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 14px 4px 10px;
+  border: 1px dashed var(--rule);
+  border-radius: var(--radius);
+  background: var(--soft);
+  text-align: center;
+}
+.shortcut__icon {
+  width: 32px;
+  height: 32px;
+  margin-bottom: 4px;
+  color: var(--green);
+}
+.shortcut__label {
+  font-weight: 700;
+  line-height: 1.4;
+}
+.shortcut__pending {
+  font-size: 0.75rem;
+  color: var(--ink-sub);
+}
+
+/* お知らせ */
+.news-list {
+  border-top: 1px solid var(--rule);
+}
+.news-item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 4px 12px;
+  padding-block: 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.news-item time {
+  font-size: 0.875rem;
+  color: var(--ink-sub);
+}
+.news-item__cat {
+  justify-self: start;
+  padding: 0 8px;
+  border: 1px solid var(--green);
+  border-radius: 3px;
+  color: var(--green);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.7;
+}
+.news-item__title { grid-column: 1 / -1; }
+@media (min-width: 768px) {
+  .news-item { grid-template-columns: 7em 6em 1fr; }
+  .news-item__cat { justify-self: center; }
+  .news-item__title { grid-column: auto; }
+}
+
+/* 駅情報 */
+.station-list {
+  display: grid;
+  gap: 8px;
+}
+@media (min-width: 768px) {
+  .station-list { grid-template-columns: repeat(2, 1fr); gap: 12px; }
+}
+@media (min-width: 1024px) {
+  .station-list { grid-template-columns: repeat(3, 1fr); }
+}
+.station {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 12px 14px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--white);
+  box-shadow: var(--shadow);
+}
+.station__name {
+  display: grid;
+  min-width: 0;
+  line-height: 1.3;
+}
+.station__kana {
+  font-size: 0.75rem;
+  color: var(--ink-sub);
+}
+.station__kanji {
+  font-family: var(--font-mincho);
+  font-weight: 900;
+  font-size: 1.375rem;
+  color: var(--green);
+  letter-spacing: 0.08em;
+}
+.station__name .en {
+  font-size: 0.75rem;
+  color: var(--ink-sub);
+}
+.station__numbers {
+  display: flex;
+  gap: 6px;
+}
+.line-badge {
+  --line: var(--ai);
+  width: 48px;
+  height: 48px;
+}
+.line-badge--hs { --line: var(--kaki); }
+.line-badge__base, .line-badge__code { fill: var(--line); }
+.line-badge__top, .line-badge__num { fill: var(--white); }
+.line-badge__rim { fill: none; stroke: var(--line); }
+.station__numbers--pending {
+  font-size: 0.75rem;
+  color: var(--ink-sub);
+}
+.station__note {
+  flex-basis: 100%;
+  font-size: 0.8125rem;
+  color: var(--ink-sub);
+}
+
+/* 沿線情報 */
+.card-list {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 768px) {
+  .card-list { grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .card__icon { margin-top: 20px; }
+  .card__text { padding-bottom: 20px; }
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--white);
+  box-shadow: var(--shadow);
+}
+.card__title {
+  align-self: stretch;
+  padding: 8px 12px;
+  background: var(--green);
+  color: var(--white);
+  font-size: 1rem;
+  text-align: center;
+}
+.card__icon {
+  width: 40px;
+  height: 40px;
+  margin-top: 12px;
+  color: var(--green);
+}
+.card__text {
+  padding: 4px 12px 12px;
+  font-size: 0.8125rem;
+  color: var(--ink-sub);
+}
+
+/* 動画（YouTube へのリンク。埋め込まない） */
+.video-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 100%;
+  min-height: 44px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--white);
+  box-shadow: var(--shadow);
+  color: var(--ink);
+  text-decoration: none;
+}
+.video-link:hover { border-color: var(--green); color: var(--ink); }
+.video-link:hover .video-link__title { background: var(--green-dark); }
+.video-link__title {
+  align-self: stretch;
+  padding: 8px 12px;
+  border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0;
+  background: var(--green);
+  color: var(--white);
+  font-size: 1rem;
+  font-weight: 700;
+  text-align: center;
+}
+.video-link__icon {
+  width: 40px;
+  height: 40px;
+  margin-top: 12px;
+  color: var(--green);
+}
+.video-link__note {
+  padding: 4px 12px 12px;
+  font-size: 0.8125rem;
+  color: var(--ink-sub);
+  text-decoration: underline;
+}
+@media (min-width: 768px) {
+  .video-link__icon { margin-top: 20px; }
+  .video-link__note { padding-bottom: 20px; }
+}
+
+/* 車両紹介 */
+.car-list {
+  display: grid;
+  gap: 12px;
+}
+@media (min-width: 768px) {
+  .car-list { grid-template-columns: repeat(2, 1fr); gap: 16px; }
+}
+.car {
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--white);
+  box-shadow: var(--shadow);
+}
+.car__img {
+  display: block;
+  margin-bottom: 12px;
+  padding: 12px 8px;
+  border-radius: 4px;
+  background: var(--soft);
+}
+.car__title { font-size: 1rem; }
+.car__text {
+  font-size: 0.8125rem;
+  color: var(--ink-sub);
+}
+
+/* フッター */
+.site-footer {
+  padding-block: 40px 24px;
+  background: var(--green);
+  color: var(--white);
+}
+.site-footer a { color: var(--white); }
+.site-footer :focus-visible { outline-color: var(--white); }
+.site-footer__inner {
+  display: grid;
+  gap: 28px;
+}
+.site-footer .logo { --crest: 44px; justify-self: start; }
+.footer-blocks {
+  display: grid;
+  gap: 24px;
+}
+@media (min-width: 768px) {
+  .footer-blocks { grid-template-columns: 2fr 1fr; gap: 40px; }
+}
+.footer-block__title {
+  margin-bottom: 8px;
+  font-size: 1rem;
+}
+.footer-block p { font-size: 0.875rem; }
+.spec-list {
+  display: grid;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+.spec-list > div {
+  display: grid;
+  grid-template-columns: 10.5em 1fr;
+  gap: 12px;
+}
+.spec-list dt { font-weight: 700; }
+.footer-nav {
+  padding-top: 20px;
+  border-top: 1px solid var(--rule-reverse);
+}
+.footer-nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+  font-size: 0.875rem;
+}
+.footer-nav li {
+  display: flex;
+  align-items: center;
+  min-height: 44px;
+}
+.footer-note,
+.copyright {
+  font-size: 0.8125rem;
+}
+.copyright small { font-size: 0.75rem; letter-spacing: 0.08em; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+@media print {
+  .nav-toggle, .carousel__controls, .skip-link { display: none !important; }
+}

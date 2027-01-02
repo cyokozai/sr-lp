@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 108" width="192" height="108" shape-rendering="crispEdges">
+  <!-- 差し替え用の絵: 線路を走る車両の形。写真に替えるまでの仮 -->
+  <rect width="192" height="108" fill="#dfe9ee"/>
+  <rect y="70" width="192" height="38" fill="#9cbf8a"/>
+  <rect x="120" y="44" width="40" height="26" fill="#b9cfae"/>
+  <rect x="136" y="36" width="56" height="34" fill="#a9c79a"/>
+  <rect y="86" width="192" height="3" fill="#6b6257"/>
+  <rect y="94" width="192" height="3" fill="#6b6257"/>
+  <rect x="24" y="52" width="104" height="34" fill="#f3ead3"/>
+  <rect x="24" y="72" width="104" height="8" fill="#1e6b34"/>
+  <rect x="30" y="58" width="12" height="10" fill="#5c7385"/>
+  <rect x="48" y="58" width="12" height="10" fill="#5c7385"/>
+  <rect x="66" y="58" width="12" height="10" fill="#5c7385"/>
+  <rect x="84" y="58" width="12" height="10" fill="#5c7385"/>
+  <rect x="102" y="58" width="12" height="10" fill="#5c7385"/>
+  <rect x="118" y="56" width="10" height="14" fill="#5c7385"/>
+  <rect x="34" y="86" width="10" height="4" fill="#3a3a3a"/>
+  <rect x="104" y="86" width="10" height="4" fill="#3a3a3a"/>
+</svg>
