@@ -17,6 +17,10 @@ const NAV_ITEMS = ["電車と駅のご案内", "沿線情報", "会社情報", "
 // リンク先が無いので href を持たせず「準備中」と書く項目
 const PENDING_ITEMS = ["列車走行位置", "遅延証明書", "採用情報", "時刻表", "運賃", "路線図", "きっぷ", "ご利用案内", "個人情報保護方針", "ご利用にあたって", "サイトマップ"];
 const STATIONS = ["芝山", "芝山口", "中遠", "遠野", "博多新", "芝山東"];
+// 動画へのリンク。持ち主の指定で 3 つとも同じ URL。埋め込みはしない
+const VIDEO_URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+const VIDEO_TITLES = ["会社紹介動画", "事業紹介動画", "採用情報紹介動画"];
+const VIDEO_NOTE = "YouTube・新しいタブで開きます";
 const SLIDE_COUNT = 3;
 const INTERVAL = 8000;
 
@@ -394,9 +398,9 @@ const checks = {
       return out;
     }, PENDING_ITEMS);
     assert(pressable.length === 0, `準備中なのに押せるように見える: ${pressable.join("・")}`);
-    // リンクはページ内の #id とトップへの ./ だけ。行き先の無い外のリンクを作らない
+    // リンクはページ内の #id とトップへの ./ と動画の URL だけ。行き先の無い外のリンクを作らない
     const hrefs = await page.$$eval("a[href]", (as) => as.map((a) => a.getAttribute("href")));
-    const bad = hrefs.filter((h) => !(h === "./" || (h.startsWith("#") && h.length > 1)));
+    const bad = hrefs.filter((h) => !(h === "./" || h === VIDEO_URL || (h.startsWith("#") && h.length > 1)));
     assert(bad.length === 0, `行き先の無いリンクがある: ${bad.join(", ")}`);
     await context.close();
   },
@@ -642,6 +646,62 @@ const checks = {
     assert(focused === "main-content", `スキップ後のフォーカスが main ではない: ${focused}`);
   },
 
+  async videoLinks(browser, prepare) {
+    for (const width of [320, 1280]) {
+      const { context, page } = await open(browser, { width, prepare });
+      const section = page.locator("section", { has: page.getByRole("heading", { name: /動画で見る/ }) });
+      assert((await section.count()) === 1, `幅 ${width}: 動画の節が無い`);
+      // 節の名前は見出しから取る。置き場所は車両紹介とフッターの間
+      const { labelled, order } = await section.evaluate((sec) => {
+        const id = sec.getAttribute("aria-labelledby");
+        const h = id && document.getElementById(id);
+        const cars = document.getElementById("cars");
+        const footer = document.querySelector("footer");
+        return {
+          labelled: !!h && sec.contains(h) && /^H[2-6]$/.test(h.tagName),
+          order: !!cars && !!footer && !!(cars.compareDocumentPosition(sec) & Node.DOCUMENT_POSITION_FOLLOWING) && !!(sec.compareDocumentPosition(footer) & Node.DOCUMENT_POSITION_FOLLOWING),
+        };
+      });
+      assert(labelled, `幅 ${width}: 動画の節の aria-labelledby が節の中の見出しを指していない`);
+      assert(order, `幅 ${width}: 動画の節が車両紹介とフッターの間にない`);
+      // 3 つのリンクの名前と行き先が指定どおり。名前に外部サイトと新しいタブで開くことを含める
+      for (const title of VIDEO_TITLES) {
+        const link = section.getByRole("link", { name: new RegExp(`^${title}\\s*${VIDEO_NOTE}$`) });
+        assert((await link.count()) === 1, `幅 ${width}: 「${title}」のリンクが 1 つない（名前は「${title} ${VIDEO_NOTE}」）`);
+        const href = await link.getAttribute("href");
+        assert(href === VIDEO_URL, `幅 ${width}: 「${title}」の href が違う: ${href}`);
+        const box = await link.boundingBox();
+        assert(box && box.width >= 44 && box.height >= 44, `幅 ${width}: 「${title}」の押せる大きさが 44px 未満: ${box && `${Math.round(box.width)}×${Math.round(box.height)}`}`);
+      }
+      const external = await page.$$eval("a[href^='http']", (as) => as.length);
+      assert(external === VIDEO_TITLES.length, `幅 ${width}: 外へのリンクが ${external} 本（${VIDEO_TITLES.length} 本のはず）`);
+      // 埋め込みはしない。外の絵（サムネイル）も読み込まない
+      const embeds = await page.$$eval("iframe, embed, object, video", (els) => els.map((el) => el.tagName.toLowerCase()));
+      assert(embeds.length === 0, `幅 ${width}: 埋め込みがある: ${embeds.join(",")}`);
+      const remoteImgs = await page.$$eval("img", (imgs) => imgs.filter((i) => /^https?:/.test(i.getAttribute("src") ?? "")).length);
+      assert(remoteImgs === 0, `幅 ${width}: 外の画像を読み込んでいる: ${remoteImgs} 枚`);
+      // 新しいタブで開くリンクはすべて rel に noopener と noreferrer
+      const unsafe = await page.$$eval("a[target='_blank']", (as) => as.filter((a) => !(a.relList.contains("noopener") && a.relList.contains("noreferrer"))).map((a) => a.textContent.trim().slice(0, 12)));
+      assert(unsafe.length === 0, `幅 ${width}: rel に noopener と noreferrer が無い新しいタブのリンク: ${unsafe.join("・")}`);
+      const blank = await section.locator("a[target='_blank']").count();
+      assert(blank === VIDEO_TITLES.length, `幅 ${width}: 新しいタブで開く動画のリンクが ${blank} 本`);
+      // キーボードで動画のリンクへ来たとき、フォーカスの見た目がある
+      let focusedStyle = null;
+      for (let i = 0; i < 120 && !focusedStyle; i++) {
+        await page.keyboard.press("Tab");
+        focusedStyle = await page.evaluate((url) => {
+          const a = document.activeElement;
+          if (!(a instanceof HTMLAnchorElement) || a.getAttribute("href") !== url) return null;
+          const s = getComputedStyle(a);
+          return { outline: s.outlineStyle !== "none" && parseFloat(s.outlineWidth) >= 2, shadow: s.boxShadow !== "none" };
+        }, VIDEO_URL);
+      }
+      await context.close();
+      assert(focusedStyle, `幅 ${width}: Tab で動画のリンクへ届かない`);
+      assert(focusedStyle.outline, `幅 ${width}: 動画のリンクにフォーカスの見た目が無い`);
+    }
+  },
+
   async securityHeaders(browser, prepare) {
     const { context, response } = await open(browser, { prepare });
     const h = response.headers();
@@ -751,6 +811,57 @@ const controls = [
     check: "yamaDotPrints",
     expect: /印刷で消える/,
     prepare: addCss(".logo-yama { print-color-adjust: economy !important; -webkit-print-color-adjust: economy !important; }"),
+  },
+  {
+    name: "対照: 動画の 1 本目の href を短縮 URL にすると videoLinks が落ちる",
+    check: "videoLinks",
+    expect: /「会社紹介動画」の href が違う/,
+    prepare: rewrite(`${BASE_URL}/`, (body) => body.replace(`href="${VIDEO_URL}"`, 'href="https://youtu.be/dQw4w9WgXcQ"')),
+  },
+  {
+    name: "対照: 動画を iframe で埋め込むと videoLinks が落ちる",
+    check: "videoLinks",
+    expect: /埋め込みがある: iframe/,
+    prepare: rewrite(`${BASE_URL}/`, (body) => body.replace("</main>", '<iframe title="x" src="about:blank"></iframe></main>')),
+  },
+  {
+    name: "対照: 動画のリンクの rel から noreferrer を消すと videoLinks が落ちる",
+    check: "videoLinks",
+    expect: /noopener と noreferrer が無い/,
+    prepare: rewrite(`${BASE_URL}/`, (body) => body.replace('rel="noopener noreferrer"', 'rel="noopener"')),
+  },
+  {
+    name: "対照: 動画のリンクを高さ 20px にすると videoLinks が落ちる",
+    check: "videoLinks",
+    expect: /44px 未満/,
+    prepare: addCss("#videos a { height: 20px !important; min-height: 0 !important; overflow: hidden; }"),
+  },
+  {
+    name: "対照: 動画の節の aria-labelledby を消すと videoLinks が落ちる",
+    check: "videoLinks",
+    expect: /aria-labelledby が節の中の見出しを指していない/,
+    prepare: rewrite(`${BASE_URL}/`, (body) => body.replace('aria-labelledby="videos-heading"', "")),
+  },
+  {
+    name: "対照: 動画の節をバナーの前へ動かすと videoLinks が落ちる",
+    check: "videoLinks",
+    expect: /車両紹介とフッターの間にない/,
+    prepare: rewrite(`${BASE_URL}/`, (body) => {
+      const m = body.match(/<section[^>]*id="videos"[\s\S]*?<\/section>/);
+      return m ? body.replace(m[0], "").replace('<main id="main-content"', `${m[0]}<main id="main-content"`) : body;
+    }),
+  },
+  {
+    name: "対照: 動画のリンクのフォーカスの枠を消すと videoLinks が落ちる",
+    check: "videoLinks",
+    expect: /フォーカスの見た目が無い/,
+    prepare: addCss("#videos a:focus-visible { outline: none !important; }"),
+  },
+  {
+    name: "対照: 動画の節の見出しを h1 にすると headings が落ちる",
+    check: "headings",
+    expect: /h1 の数が 1 ではない/,
+    prepare: rewrite(`${BASE_URL}/`, (body) => body.replace(/<h2([^>]*id="videos-heading"[^>]*)>([\s\S]*?)<\/h2>/, "<h1$1>$2</h1>")),
   },
 ];
 
